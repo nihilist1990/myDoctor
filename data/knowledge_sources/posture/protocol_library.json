@@ -1,0 +1,269 @@
+[
+  {
+    "protocol_id": "forward_head_posture_mvp",
+    "condition": "forward_head_posture",
+    "condition_name_zh": "头前引 / 颈椎前倾",
+    "body_part": "cervical_spine",
+    "source": {
+      "name": "Forward head posture correction principles (structured summary)",
+      "url": "",
+      "authority": "posture_correction_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要,基于常见物理治疗与姿态训练原则整理,不构成医学诊断。"
+    },
+    "principles": [
+      "以'习惯纠正'为主,单次动作对姿态影响有限,长期一致更重要",
+      "颈椎训练不追求大范围拉伸,以稳定和深层激活为主",
+      "配合工作生活习惯调整(屏幕高度、久坐间歇)",
+      "如出现麻木/放射痛/持续加重的颈痛,请就医评估"
+    ],
+    "training_levels": [
+      {
+        "level": "gentle",
+        "level_name": "温和入门",
+        "goals": ["建立正确的颈椎中立感觉", "缓解肩颈紧张", "开始激活深颈屈肌"],
+        "allowed_exercise_tags": ["neck_gentle_mobility", "chin_tuck", "upper_back_relaxation"],
+        "forbidden_exercise_tags": ["loaded_neck_flexion", "high_impact", "neck_bridge"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "5-10", "structure": [
+          {"block": "颈部放松", "exercise_tags": ["upper_back_relaxation"], "duration": "3-5分钟"},
+          {"block": "深颈屈肌激活", "exercise_tags": ["chin_tuck"], "duration": "3-5分钟"}
+        ]},
+        "progression_criteria": ["能无痛完成 chin tuck 3组×10次", "静态站立时能主动维持颈椎中立"],
+        "regression_criteria": ["动作诱发头晕/头痛", "颈部疼痛加重"]
+      },
+      {
+        "level": "standard",
+        "level_name": "常规训练",
+        "goals": ["加强深颈屈肌耐力", "改善胸椎伸展", "工作场景中的正确姿态"],
+        "allowed_exercise_tags": ["chin_tuck", "deep_neck_flexor", "upper_back_relaxation", "thoracic_mobility"],
+        "forbidden_exercise_tags": ["loaded_neck_flexion", "neck_bridge", "high_impact"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-15", "structure": [
+          {"block": "颈部放松", "exercise_tags": ["upper_back_relaxation"], "duration": "3-5分钟"},
+          {"block": "深颈屈肌激活", "exercise_tags": ["chin_tuck", "deep_neck_flexor"], "duration": "5-7分钟"},
+          {"block": "胸椎活动度", "exercise_tags": ["thoracic_mobility"], "duration": "3-5分钟"}
+        ]},
+        "progression_criteria": ["能无痛完成深颈屈肌耐力训练 3组×20秒", "日常工作能提醒并纠正姿态"],
+        "regression_criteria": ["颈部持续酸痛", "动作诱发头痛/头晕"]
+      },
+      {
+        "level": "challenge",
+        "level_name": "进阶训练",
+        "goals": ["提升颈椎稳定和耐力", "结合胸椎与肩胛控制"],
+        "allowed_exercise_tags": ["chin_tuck", "deep_neck_flexor", "upper_back_relaxation", "thoracic_mobility", "scapular_activation"],
+        "forbidden_exercise_tags": ["loaded_neck_flexion", "neck_bridge", "high_impact"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "15-20", "structure": [
+          {"block": "颈部激活", "exercise_tags": ["chin_tuck", "deep_neck_flexor"], "duration": "7-10分钟"},
+          {"block": "胸椎与肩胛", "exercise_tags": ["thoracic_mobility", "scapular_activation"], "duration": "7-10分钟"}
+        ]},
+        "progression_criteria": ["能维持颈椎中立超过30秒不代偿", "工作生活中大部分时间保持中立"],
+        "regression_criteria": ["症状反复", "颈部或肩胛部疼痛加重"]
+      }
+    ],
+    "red_flag_signals": [
+      "颈部严重疼痛无法缓解",
+      "上肢麻木、刺痛、无力",
+      "头晕伴视物模糊",
+      "颈部动作诱发头痛加重",
+      "近期外伤后颈痛"
+    ]
+  },
+  {
+    "protocol_id": "rounded_shoulder_kyphosis_mvp",
+    "condition": "rounded_shoulder_kyphosis",
+    "condition_name_zh": "含胸驼背 / 圆肩",
+    "body_part": "thoracic_spine",
+    "source": {
+      "name": "Rounded shoulder & kyphosis correction principles (structured summary)",
+      "url": "",
+      "authority": "posture_correction_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要,基于常见物理治疗与姿态训练原则整理,不构成医学诊断。"
+    },
+    "principles": [
+      "含胸驼背常与紧张的胸大肌 + 弱的中下斜方肌相关",
+      "训练重点:胸椎伸展活动度 + 肩胛后缩下沉 + 胸大肌拉伸",
+      "改善需要长期一致,单次训练效果有限",
+      "结构性驼背(如脊柱侧弯、Scheuermann)需要就医评估,不适合自我训练"
+    ],
+    "training_levels": [
+      {
+        "level": "gentle",
+        "level_name": "温和入门",
+        "goals": ["改善胸椎活动度", "缓解胸大肌紧张", "建立肩胛稳定感觉"],
+        "allowed_exercise_tags": ["thoracic_mobility", "chest_stretch", "scapular_activation", "postural_control"],
+        "forbidden_exercise_tags": ["loaded_spinal_flexion", "heavy_pressing", "high_impact"],
+        "daily_template": {"frequency": "每日1次", "session_duration_minutes": "5-10", "structure": [
+          {"block": "胸椎活动度", "exercise_tags": ["thoracic_mobility"], "duration": "3-5分钟"},
+          {"block": "胸大肌拉伸", "exercise_tags": ["chest_stretch"], "duration": "2-3分钟"},
+          {"block": "肩胛激活", "exercise_tags": ["scapular_activation"], "duration": "3-5分钟"}
+        ]},
+        "progression_criteria": ["能无痛完成靠墙天使 2组×10次", "肩胛后缩动作稳定"],
+        "regression_criteria": ["肩关节疼痛加重", "训练后颈部僵硬"]
+      },
+      {
+        "level": "standard",
+        "level_name": "常规训练",
+        "goals": ["加强中下斜方肌和菱形肌", "增加胸椎伸展", "改善日常姿态"],
+        "allowed_exercise_tags": ["thoracic_mobility", "chest_stretch", "scapular_activation", "postural_control", "upper_back_strength"],
+        "forbidden_exercise_tags": ["loaded_spinal_flexion", "heavy_pressing", "high_impact"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-15", "structure": [
+          {"block": "胸椎与拉伸", "exercise_tags": ["thoracic_mobility", "chest_stretch"], "duration": "5-7分钟"},
+          {"block": "肩胛与上背", "exercise_tags": ["scapular_activation", "upper_back_strength"], "duration": "5-8分钟"}
+        ]},
+        "progression_criteria": ["能完成 3组×10次 YTWL 稳定", "日常能保持肩胛后缩下沉"],
+        "regression_criteria": ["肩关节疼痛反复", "颈部疼痛出现"]
+      },
+      {
+        "level": "challenge",
+        "level_name": "进阶训练",
+        "goals": ["提升上背耐力", "结合胸椎和肩胛动态控制", "融入日常动作"],
+        "allowed_exercise_tags": ["thoracic_mobility", "chest_stretch", "scapular_activation", "postural_control", "upper_back_strength", "posterior_chain"],
+        "forbidden_exercise_tags": ["loaded_spinal_flexion", "heavy_pressing", "high_impact"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "15-25", "structure": [
+          {"block": "热身与胸椎", "exercise_tags": ["thoracic_mobility", "chest_stretch"], "duration": "5-8分钟"},
+          {"block": "上背力量", "exercise_tags": ["upper_back_strength", "scapular_activation"], "duration": "10-15分钟"}
+        ]},
+        "progression_criteria": ["动态动作中能保持上背激活", "肩胛控制在多角度下稳定"],
+        "regression_criteria": ["肩关节疼痛", "训练后颈肩僵硬明显"]
+      }
+    ],
+    "red_flag_signals": [
+      "上肢麻木、刺痛或无力",
+      "胸背严重疼痛无法缓解",
+      "近期外伤后疼痛",
+      "夜间静息痛加重",
+      "青少年可疑结构性驼背 / 脊柱侧弯"
+    ]
+  },
+  {
+    "protocol_id": "anterior_pelvic_tilt_mvp",
+    "condition": "anterior_pelvic_tilt",
+    "condition_name_zh": "骨盆前倾",
+    "body_part": "pelvis_lumbar",
+    "source": {
+      "name": "Anterior pelvic tilt correction principles (structured summary)",
+      "url": "",
+      "authority": "posture_correction_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要,基于常见物理治疗与姿态训练原则整理,不构成医学诊断。骨盆前倾常见于髋屈肌紧张 + 臀肌弱 + 腹肌激活不足。"
+    },
+    "principles": [
+      "骨盆前倾常见的成因组合:髋屈肌紧张 + 臀肌激活不足 + 腹肌激活不足",
+      "训练重点:拉伸髋屈肌 + 激活臀部 + 激活核心",
+      "改善需要长期一致,单次训练效果有限",
+      "如伴随腿麻/放射痛或近期外伤,应先就医评估"
+    ],
+    "training_levels": [
+      {
+        "level": "gentle",
+        "level_name": "温和入门",
+        "goals": ["建立骨盆中立感觉", "开始激活臀肌和核心", "缓解髋屈肌紧张"],
+        "allowed_exercise_tags": ["hip_flexor_stretch", "pelvic_tilt_awareness", "glute_activation_posture", "core_control_low_load", "breathing"],
+        "forbidden_exercise_tags": ["loaded_lumbar_extension", "heavy_lifting", "high_impact"],
+        "daily_template": {"frequency": "每日1次", "session_duration_minutes": "5-10", "structure": [
+          {"block": "髋屈肌拉伸", "exercise_tags": ["hip_flexor_stretch"], "duration": "2-3分钟"},
+          {"block": "骨盆感知与核心激活", "exercise_tags": ["pelvic_tilt_awareness", "core_control_low_load", "breathing"], "duration": "3-5分钟"}
+        ]},
+        "progression_criteria": ["能主动做出骨盆后倾并保持10-15秒", "髋屈肌拉伸时无腰痛"],
+        "regression_criteria": ["腰痛加重", "髋前疼痛出现"]
+      },
+      {
+        "level": "standard",
+        "level_name": "常规训练",
+        "goals": ["加强臀肌与核心", "维持腰椎中立日常习惯"],
+        "allowed_exercise_tags": ["hip_flexor_stretch", "pelvic_tilt_awareness", "glute_activation_posture", "glute_activation", "core_control_low_load", "core_control", "postural_control"],
+        "forbidden_exercise_tags": ["loaded_lumbar_extension", "heavy_lifting", "high_impact"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-15", "structure": [
+          {"block": "髋屈肌拉伸", "exercise_tags": ["hip_flexor_stretch"], "duration": "3-5分钟"},
+          {"block": "臀部激活与核心", "exercise_tags": ["glute_activation_posture", "core_control"], "duration": "7-10分钟"}
+        ]},
+        "progression_criteria": ["能完成臀桥 3组×10次无腰痛", "站立时能主动维持骨盆中立"],
+        "regression_criteria": ["腰痛反复", "髋前疼痛"]
+      },
+      {
+        "level": "challenge",
+        "level_name": "进阶训练",
+        "goals": ["提升臀部和核心耐力", "融入日常动作模式"],
+        "allowed_exercise_tags": ["hip_flexor_stretch", "glute_activation_posture", "glute_activation", "core_control", "postural_control", "hip_hinge"],
+        "forbidden_exercise_tags": ["loaded_lumbar_extension", "heavy_lifting", "high_impact"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "15-25", "structure": [
+          {"block": "热身与拉伸", "exercise_tags": ["hip_flexor_stretch"], "duration": "3-5分钟"},
+          {"block": "臀部与核心力量", "exercise_tags": ["glute_activation", "core_control", "hip_hinge"], "duration": "10-15分钟"}
+        ]},
+        "progression_criteria": ["动态动作中能保持核心与臀部激活", "日常大部分时间骨盆中立"],
+        "regression_criteria": ["腰痛反复", "训练后腰紧或髋前痛"]
+      }
+    ],
+    "red_flag_signals": [
+      "下肢麻木、刺痛或无力",
+      "腰痛剧烈无法缓解",
+      "夜间静息痛加重",
+      "近期外伤或大小便功能异常"
+    ]
+  },
+  {
+    "protocol_id": "flat_foot_pronation_mvp",
+    "condition": "flat_foot_and_pronation",
+    "condition_name_zh": "扁平足 / 足踝旋前",
+    "body_part": "foot_ankle",
+    "source": {
+      "name": "Flat foot and pronation training principles (structured summary)",
+      "url": "",
+      "authority": "posture_correction_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要。功能性扁平足可通过训练改善,结构性问题需就医评估。"
+    },
+    "principles": [
+      "训练重点:激活足内在肌 + 强化胫后肌 + 小腿柔韧性",
+      "结构性/骨性异常和儿童发育相关扁平足需就医评估,不适合自我训练",
+      "长期习惯改善(合适鞋、避免长期负重扁平站立)与训练一样重要"
+    ],
+    "training_levels": [
+      {
+        "level": "gentle",
+        "level_name": "温和入门",
+        "goals": ["建立足弓感觉", "激活足内在肌", "改善踝周柔韧性"],
+        "allowed_exercise_tags": ["foot_intrinsic", "gentle_ankle_rom", "distal_lower_limb"],
+        "forbidden_exercise_tags": ["high_impact", "loaded_jumping"],
+        "daily_template": {"frequency": "每日1次", "session_duration_minutes": "5-10", "structure": [
+          {"block": "足弓感知", "exercise_tags": ["foot_intrinsic"], "duration": "3-5分钟"},
+          {"block": "踝周活动度", "exercise_tags": ["gentle_ankle_rom"], "duration": "2-5分钟"}
+        ]},
+        "progression_criteria": ["能主动做出短足动作(维持足弓)", "踝周无痛"],
+        "regression_criteria": ["足痛或膝痛出现"]
+      },
+      {
+        "level": "standard",
+        "level_name": "常规训练",
+        "goals": ["强化足内在肌和胫后肌", "站立时维持功能性足弓"],
+        "allowed_exercise_tags": ["foot_intrinsic", "calf_strength_light", "balance_basic", "gentle_ankle_rom"],
+        "forbidden_exercise_tags": ["high_impact", "loaded_jumping"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-15", "structure": [
+          {"block": "足内在肌激活", "exercise_tags": ["foot_intrinsic"], "duration": "3-5分钟"},
+          {"block": "小腿力量与踝控制", "exercise_tags": ["calf_strength_light", "balance_basic"], "duration": "7-10分钟"}
+        ]},
+        "progression_criteria": ["能维持短足做单腿平衡10-20秒", "小腿拉伸无痛"],
+        "regression_criteria": ["足痛或膝痛反复"]
+      },
+      {
+        "level": "challenge",
+        "level_name": "进阶训练",
+        "goals": ["功能性动作中维持足弓", "综合小腿/踝/髋控制"],
+        "allowed_exercise_tags": ["foot_intrinsic", "calf_strength_light", "balance_basic", "hip_control", "low_load_strength"],
+        "forbidden_exercise_tags": ["high_impact", "loaded_jumping"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "15-20", "structure": [
+          {"block": "热身", "exercise_tags": ["foot_intrinsic", "gentle_ankle_rom"], "duration": "3-5分钟"},
+          {"block": "力量与稳定", "exercise_tags": ["calf_strength_light", "balance_basic", "hip_control"], "duration": "10-15分钟"}
+        ]},
+        "progression_criteria": ["动态动作(如上下台阶)中能维持足弓", "无膝盖内扣代偿"],
+        "regression_criteria": ["足痛/膝痛反复出现"]
+      }
+    ],
+    "red_flag_signals": [
+      "行走时剧烈足痛无法缓解",
+      "足部麻木或色泽异常",
+      "近期外伤或明显畸形",
+      "儿童青少年可疑结构性扁平足"
+    ]
+  }
+]

@@ -1,0 +1,539 @@
+[
+  {
+    "protocol_id": "meniscus_repair_mvp",
+    "condition": "meniscus_repair",
+    "condition_name_zh": "半月板修复(缝合)术后",
+    "body_part": "knee",
+    "source": {
+      "name": "Mass General Brigham Meniscus Repair Rehabilitation Protocol (structured summary)",
+      "url": "https://www.massgeneral.org/orthopaedics/sports-medicine/physical-therapy/rehabilitation-protocols",
+      "authority": "hospital_protocol_summary",
+      "language": "en",
+      "copyright_note": "学习项目结构化摘要,请以原始 protocol 为准"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "术后早期保护期",
+        "week_range": "0-2",
+        "goals": ["控制疼痛和肿胀", "保护修复组织", "维持股四头肌激活", "促进下肢循环"],
+        "precautions": ["遵循医生负重限制", "避免深屈膝", "避免膝关节负重扭转", "避免跑跳"],
+        "allowed_exercise_tags": ["circulation", "quad_activation", "gentle_rom", "non_weight_bearing"],
+        "forbidden_exercise_tags": ["deep_flexion", "pivoting", "jumping", "running", "high_impact", "loaded_rotation"],
+        "weight_bearing": {"status": "physician_directed", "description": "遵循术者或医生给出的负重限制"},
+        "range_of_motion_limits": {"avoid_deep_flexion": true, "knee_flexion_max_degrees": 90},
+        "progression_criteria": ["疼痛和肿胀受控", "直腿抬高无明显伸膝滞后", "膝关节屈曲达到医生允许范围", "步态质量改善"],
+        "regression_criteria": ["训练后肿胀增加", "疼痛超过3/10", "出现卡压感或明显不稳"],
+        "red_flags": ["突发明显肿胀", "静息痛超过5/10", "发热或伤口异常", "麻木、刺痛或感觉异常"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "15-25", "structure": [
+          {"block": "循环促进", "exercise_tags": ["circulation"], "duration": "3-5分钟"},
+          {"block": "股四头肌激活", "exercise_tags": ["quad_activation"], "duration": "5-10分钟"},
+          {"block": "温和活动度", "exercise_tags": ["gentle_rom"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "subacute",
+        "phase_name": "活动度与基础控制期",
+        "week_range": "2-6",
+        "goals": ["逐步恢复活动范围", "维持肿胀受控", "改善步态", "提升髋膝基础控制"],
+        "precautions": ["避免疼痛超过3/10", "避免深屈膝和扭转", "避免跑跳"],
+        "allowed_exercise_tags": ["gentle_rom", "quad_activation", "glute_activation", "balance_basic", "low_load_strength"],
+        "forbidden_exercise_tags": ["deep_flexion", "pivoting", "jumping", "running", "high_impact"],
+        "weight_bearing": {"status": "as_tolerated_or_physician_directed", "description": "按医嘱逐步增加负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": true, "knee_flexion_max_degrees": 110},
+        "progression_criteria": ["无明显肿胀", "日常步行疼痛不超过3/10", "基础力量动作可控完成"],
+        "regression_criteria": ["运动后肿胀", "疼痛持续超过24小时", "关节卡压"],
+        "red_flags": ["疼痛突然加重", "肿胀明显增加", "打软腿或卡住", "麻木刺痛"],
+        "daily_template": {"frequency": "每日或隔日", "session_duration_minutes": "20-30", "structure": [
+          {"block": "活动度", "exercise_tags": ["gentle_rom"], "duration": "5-10分钟"},
+          {"block": "肌肉激活", "exercise_tags": ["quad_activation", "glute_activation"], "duration": "10-15分钟"},
+          {"block": "基础平衡", "exercise_tags": ["balance_basic"], "duration": "5分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能恢复期",
+        "week_range": "6-12",
+        "goals": ["恢复接近正常活动度", "提升下肢力量", "改善动态控制"],
+        "precautions": ["避免高冲击和快速扭转", "遵循医生进阶节奏"],
+        "allowed_exercise_tags": ["low_load_strength", "closed_chain_light", "balance_basic", "hip_control", "core_control"],
+        "forbidden_exercise_tags": ["pivoting", "jumping", "running", "high_impact"],
+        "weight_bearing": {"status": "full_as_tolerated", "description": "在医嘱允许范围内完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false, "knee_flexion_max_degrees": 130},
+        "progression_criteria": ["无痛屈膝达日常需要", "静态平衡和单腿控制稳定", "无步态代偿"],
+        "regression_criteria": ["训练后持续疼痛肿胀", "关节响声或卡压", "疼痛超过3/10"],
+        "red_flags": ["关节突然打软", "剧烈疼痛", "麻木或无力", "明显不稳"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "25-40", "structure": [
+          {"block": "热身", "exercise_tags": ["gentle_rom"], "duration": "5分钟"},
+          {"block": "力量与控制", "exercise_tags": ["closed_chain_light", "hip_control", "core_control"], "duration": "20分钟"},
+          {"block": "平衡", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "strengthening",
+        "phase_name": "强化与回归运动准备期",
+        "week_range": ">12",
+        "goals": ["提升下肢和核心力量", "增强神经肌肉控制", "为回归运动做准备"],
+        "precautions": ["回归高冲击/扭转运动前必须经医生或物理治疗师评估", "避免疼痛超过3/10"],
+        "allowed_exercise_tags": ["low_load_strength", "closed_chain_light", "balance_basic", "hip_control", "core_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["pivoting", "jumping", "high_impact"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false},
+        "progression_criteria": ["双侧肌力接近对称", "动态动作无代偿", "医生/PT 评估通过后可回归运动"],
+        "regression_criteria": ["运动后持续加重", "关节不稳", "肿胀反复"],
+        "red_flags": ["剧烈打软", "关节响声伴痛", "肢体麻木", "肿胀反复"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["gentle_rom", "low_impact_aerobic"], "duration": "5-10分钟"},
+          {"block": "力量与控制", "exercise_tags": ["closed_chain_light", "hip_control", "core_control"], "duration": "20-25分钟"},
+          {"block": "平衡与协调", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "meniscus_partial_meniscectomy_mvp",
+    "condition": "meniscus_partial_meniscectomy",
+    "condition_name_zh": "半月板部分切除术后",
+    "body_part": "knee",
+    "source": {
+      "name": "General guidance for partial meniscectomy rehab (structured summary)",
+      "url": "",
+      "authority": "general_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要,请以医生具体医嘱为准。部分切除通常允许更快进阶。"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "术后早期(约 0-1 周)",
+        "week_range": "0-1",
+        "goals": ["控制肿胀和疼痛", "恢复完全伸膝", "激活股四头肌"],
+        "precautions": ["遵循医生负重指示", "避免深屈膝和跑跳", "避免持续负重扭转"],
+        "allowed_exercise_tags": ["circulation", "quad_activation", "gentle_rom"],
+        "forbidden_exercise_tags": ["deep_flexion", "pivoting", "jumping", "running", "high_impact"],
+        "weight_bearing": {"status": "as_tolerated_or_physician_directed", "description": "多数情况可耐受下部分/完全负重,遵医嘱"},
+        "range_of_motion_limits": {"avoid_deep_flexion": true, "knee_flexion_max_degrees": 100},
+        "progression_criteria": ["肿胀减轻", "完全伸膝", "步态无明显跛行"],
+        "regression_criteria": ["肿胀加重", "疼痛持续超过24小时"],
+        "red_flags": ["剧烈疼痛", "关节卡住", "麻木刺痛", "发热或伤口异常"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "15-25", "structure": [
+          {"block": "循环", "exercise_tags": ["circulation"], "duration": "3-5分钟"},
+          {"block": "激活", "exercise_tags": ["quad_activation"], "duration": "10分钟"},
+          {"block": "活动度", "exercise_tags": ["gentle_rom"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能恢复期",
+        "week_range": "1-6",
+        "goals": ["恢复活动度", "提升下肢力量", "恢复日常步态和上下楼"],
+        "precautions": ["避免疼痛或肿胀加重", "回归跑跳类需医生/PT 评估"],
+        "allowed_exercise_tags": ["gentle_rom", "quad_activation", "glute_activation", "balance_basic", "low_load_strength", "closed_chain_light"],
+        "forbidden_exercise_tags": ["pivoting", "jumping", "running", "high_impact"],
+        "weight_bearing": {"status": "full_as_tolerated", "description": "多数在数周内恢复完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false},
+        "progression_criteria": ["无痛完成日常活动", "肌力接近对侧", "上下楼无痛"],
+        "regression_criteria": ["运动后肿胀", "疼痛反复"],
+        "red_flags": ["关节卡住", "打软腿", "麻木或无力"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "20-35", "structure": [
+          {"block": "热身", "exercise_tags": ["gentle_rom"], "duration": "5分钟"},
+          {"block": "力量控制", "exercise_tags": ["closed_chain_light", "hip_control"], "duration": "15-20分钟"},
+          {"block": "平衡", "exercise_tags": ["balance_basic"], "duration": "5分钟"}
+        ]}
+      },
+      {
+        "phase": "strengthening",
+        "phase_name": "回归运动准备期",
+        "week_range": ">6",
+        "goals": ["双侧对称力量", "回归日常运动", "神经肌肉控制"],
+        "precautions": ["回归跑跳类运动需医生/PT 评估"],
+        "allowed_exercise_tags": ["low_load_strength", "closed_chain_light", "balance_basic", "core_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["high_impact", "pivoting", "jumping"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false},
+        "progression_criteria": ["单腿力量和平衡对称", "评估通过后回归运动"],
+        "regression_criteria": ["训练后疼痛肿胀反复", "关节不稳"],
+        "red_flags": ["打软", "剧痛", "麻木"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["gentle_rom", "low_impact_aerobic"], "duration": "5-10分钟"},
+          {"block": "力量", "exercise_tags": ["closed_chain_light", "core_control"], "duration": "20-25分钟"},
+          {"block": "平衡协调", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "acl_reconstruction_mvp",
+    "condition": "acl_reconstruction",
+    "condition_name_zh": "前交叉韧带 ACL 重建术后",
+    "body_part": "knee",
+    "source": {
+      "name": "ACL reconstruction rehabilitation protocol (structured summary)",
+      "url": "https://www.massgeneral.org/orthopaedics/sports-medicine/physical-therapy/rehabilitation-protocols",
+      "authority": "hospital_protocol_summary",
+      "language": "en",
+      "copyright_note": "学习项目结构化摘要,请以术者具体 protocol 为准。"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "术后早期保护期",
+        "week_range": "0-2",
+        "goals": ["控制肿胀疼痛", "保护移植物", "恢复完全伸膝", "激活股四头肌"],
+        "precautions": ["遵循医生负重和支具限制", "避免深屈膝", "避免开链膝伸展(如坐姿伸膝)", "避免扭转和跑跳"],
+        "allowed_exercise_tags": ["circulation", "quad_activation", "gentle_rom", "non_weight_bearing"],
+        "forbidden_exercise_tags": ["deep_flexion", "open_chain_knee_extension", "pivoting", "jumping", "running", "high_impact", "loaded_rotation"],
+        "weight_bearing": {"status": "physician_directed", "description": "多数术后 0-2 周部分负重,遵医嘱"},
+        "range_of_motion_limits": {"avoid_deep_flexion": true, "knee_flexion_max_degrees": 90, "priority_full_extension": true},
+        "progression_criteria": ["完全伸膝", "直腿抬高无 lag", "肿胀受控", "步态改善"],
+        "regression_criteria": ["肿胀增加", "疼痛超过3/10", "伸膝受限"],
+        "red_flags": ["剧烈疼痛", "伤口感染征象", "麻木刺痛", "关节明显不稳"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "20-30", "structure": [
+          {"block": "循环", "exercise_tags": ["circulation"], "duration": "3-5分钟"},
+          {"block": "股四头肌激活", "exercise_tags": ["quad_activation"], "duration": "10分钟"},
+          {"block": "温和活动度(以恢复伸膝为主)", "exercise_tags": ["gentle_rom"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "subacute",
+        "phase_name": "活动度与控制建立期",
+        "week_range": "2-6",
+        "goals": ["逐步恢复屈膝角度", "建立髋膝控制", "恢复步态"],
+        "precautions": ["仍避免开链膝伸展", "避免疼痛超过3/10", "避免扭转跑跳"],
+        "allowed_exercise_tags": ["gentle_rom", "quad_activation", "glute_activation", "balance_basic", "low_load_strength", "closed_chain_light"],
+        "forbidden_exercise_tags": ["open_chain_knee_extension", "pivoting", "jumping", "running", "high_impact"],
+        "weight_bearing": {"status": "as_tolerated_or_physician_directed", "description": "多数患者逐渐从部分到完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": true, "knee_flexion_max_degrees": 120},
+        "progression_criteria": ["屈膝接近对侧", "步态对称", "基础闭链动作可控完成"],
+        "regression_criteria": ["肿胀反复", "疼痛超过3/10", "肌力弱"],
+        "red_flags": ["打软腿", "麻木刺痛", "剧痛", "关节响声伴痛"],
+        "daily_template": {"frequency": "每日或隔日", "session_duration_minutes": "25-35", "structure": [
+          {"block": "活动度", "exercise_tags": ["gentle_rom"], "duration": "5-10分钟"},
+          {"block": "力量与控制", "exercise_tags": ["closed_chain_light", "glute_activation"], "duration": "15-20分钟"},
+          {"block": "平衡", "exercise_tags": ["balance_basic"], "duration": "5分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能恢复期",
+        "week_range": "6-16",
+        "goals": ["双侧力量接近对称", "神经肌肉控制", "低冲击有氧"],
+        "precautions": ["仍需谨慎回归开链膝伸展,按医生/PT 建议", "避免扭转跑跳未评估前"],
+        "allowed_exercise_tags": ["low_load_strength", "closed_chain_light", "balance_basic", "hip_control", "core_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["pivoting", "jumping", "high_impact"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false},
+        "progression_criteria": ["肌力接近对称", "单腿平衡稳定", "无步态代偿"],
+        "regression_criteria": ["肿胀反复", "运动后疼痛超过24小时"],
+        "red_flags": ["剧痛", "打软", "麻木"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["low_impact_aerobic"], "duration": "5-10分钟"},
+          {"block": "力量控制", "exercise_tags": ["closed_chain_light", "hip_control", "core_control"], "duration": "20分钟"},
+          {"block": "平衡协调", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "strengthening",
+        "phase_name": "回归运动准备期",
+        "week_range": ">16",
+        "goals": ["回归高需求动作准备", "对称肌力", "神经肌肉控制"],
+        "precautions": ["回归高冲击/扭转/跑跳前必须评估通过", "严格按医生/PT 计划推进"],
+        "allowed_exercise_tags": ["low_load_strength", "closed_chain_light", "balance_basic", "hip_control", "core_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["pivoting", "jumping", "high_impact"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {"avoid_deep_flexion": false},
+        "progression_criteria": ["单腿跳跃/落地测试通过(评估交给专业人员)", "肌力对称", "医生/PT 允许回归"],
+        "regression_criteria": ["训练后持续疼痛肿胀", "关节不稳"],
+        "red_flags": ["打软", "剧痛", "关节响声伴痛", "麻木"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["low_impact_aerobic"], "duration": "5-10分钟"},
+          {"block": "力量与控制", "exercise_tags": ["closed_chain_light", "hip_control", "core_control"], "duration": "20-25分钟"},
+          {"block": "平衡协调", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "rotator_cuff_repair_mvp",
+    "condition": "rotator_cuff_repair",
+    "condition_name_zh": "肩袖修复术后",
+    "body_part": "shoulder",
+    "source": {
+      "name": "Rotator cuff repair rehabilitation protocol (structured summary)",
+      "url": "",
+      "authority": "hospital_protocol_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要,请以术者具体 protocol 为准"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "术后早期保护期",
+        "week_range": "0-6",
+        "goals": ["保护修复组织", "控制疼痛", "维持肘腕手活动度", "被动/辅助活动度以医生允许范围为主"],
+        "precautions": ["严格按医生要求佩戴支具", "禁止主动使用患侧上举/外展", "禁止提重物", "避免疼痛训练"],
+        "allowed_exercise_tags": ["circulation", "pendulum", "passive_rom_shoulder", "distal_upper_limb"],
+        "forbidden_exercise_tags": ["active_shoulder_flexion_loaded", "shoulder_external_rotation_loaded", "shoulder_internal_rotation_loaded", "overhead_pressing", "pushing", "pulling", "high_impact"],
+        "weight_bearing": {"status": "no_upper_limb_wb", "description": "患侧上肢不负重,不撑手"},
+        "range_of_motion_limits": {"passive_only": true, "max_shoulder_flexion_degrees": 90, "avoid_external_rotation_beyond_neutral": true},
+        "progression_criteria": ["伤口愈合良好", "疼痛可控", "医生/PT 允许进入下一阶段"],
+        "regression_criteria": ["疼痛加重", "伤口异常", "关节响声伴痛"],
+        "red_flags": ["伤口感染征象", "剧烈疼痛", "上肢麻木或无力", "手指颜色异常"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-20", "structure": [
+          {"block": "远端循环与活动", "exercise_tags": ["circulation", "distal_upper_limb"], "duration": "5分钟"},
+          {"block": "被动/辅助活动度(严格按医生允许范围)", "exercise_tags": ["pendulum", "passive_rom_shoulder"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "subacute",
+        "phase_name": "主动辅助与主动活动度期",
+        "week_range": "6-12",
+        "goals": ["逐步恢复主动活动度", "开始温和肩胛激活", "维持颈肘腕活动"],
+        "precautions": ["仍避免负重和快速上举", "疼痛不超过3/10", "严格按医生允许范围外展/外旋"],
+        "allowed_exercise_tags": ["active_assisted_rom", "scapular_activation", "distal_upper_limb", "postural_control"],
+        "forbidden_exercise_tags": ["overhead_pressing", "pushing", "pulling", "shoulder_external_rotation_loaded", "shoulder_internal_rotation_loaded", "high_impact"],
+        "weight_bearing": {"status": "physician_directed", "description": "按医生允许"},
+        "range_of_motion_limits": {"passive_only": false, "avoid_end_range_er_ir": true},
+        "progression_criteria": ["主动活动度接近医生目标", "疼痛可控", "肩胛控制稳定"],
+        "regression_criteria": ["训练后疼痛超过24小时", "肿胀"],
+        "red_flags": ["剧痛", "关节响声伴痛", "麻木刺痛"],
+        "daily_template": {"frequency": "每日或隔日", "session_duration_minutes": "20-30", "structure": [
+          {"block": "循环与远端", "exercise_tags": ["distal_upper_limb"], "duration": "3-5分钟"},
+          {"block": "主动辅助活动度", "exercise_tags": ["active_assisted_rom"], "duration": "10-15分钟"},
+          {"block": "肩胛激活", "exercise_tags": ["scapular_activation"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "力量与稳定期",
+        "week_range": "12-20",
+        "goals": ["恢复主动活动度", "低负荷抗阻", "神经肌肉控制"],
+        "precautions": ["按医生进阶节奏", "避免快速抛掷或高负荷"],
+        "allowed_exercise_tags": ["low_load_upper_body_strength", "scapular_activation", "postural_control", "rotator_cuff_isotonic_light"],
+        "forbidden_exercise_tags": ["overhead_pressing", "high_impact", "pushing_heavy", "pulling_heavy"],
+        "weight_bearing": {"status": "as_tolerated_or_physician_directed", "description": "谨慎逐步"},
+        "range_of_motion_limits": {"passive_only": false},
+        "progression_criteria": ["日常活动无痛完成", "双侧力量差距缩小"],
+        "regression_criteria": ["训练后疼痛肿胀反复", "肩关节响声伴痛"],
+        "red_flags": ["剧痛", "上肢麻木", "关节响声伴痛"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "25-35", "structure": [
+          {"block": "热身与激活", "exercise_tags": ["scapular_activation"], "duration": "5分钟"},
+          {"block": "轻抗阻", "exercise_tags": ["rotator_cuff_isotonic_light", "low_load_upper_body_strength"], "duration": "15-20分钟"},
+          {"block": "姿态控制", "exercise_tags": ["postural_control"], "duration": "5分钟"}
+        ]}
+      },
+      {
+        "phase": "strengthening",
+        "phase_name": "功能强化期",
+        "week_range": ">20",
+        "goals": ["接近正常功能", "回归运动准备"],
+        "precautions": ["回归投掷/高冲击运动前必须评估通过"],
+        "allowed_exercise_tags": ["low_load_upper_body_strength", "rotator_cuff_isotonic_light", "scapular_activation", "postural_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["high_impact", "overhead_pressing"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {"passive_only": false},
+        "progression_criteria": ["日常和工作动作无痛", "医生/PT 评估通过"],
+        "regression_criteria": ["训练后持续肿痛", "肩关节响声伴痛"],
+        "red_flags": ["剧痛", "麻木", "关节响声伴痛"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["scapular_activation", "postural_control"], "duration": "5-10分钟"},
+          {"block": "力量与控制", "exercise_tags": ["low_load_upper_body_strength", "rotator_cuff_isotonic_light"], "duration": "20-25分钟"},
+          {"block": "有氧", "exercise_tags": ["low_impact_aerobic"], "duration": "10分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "ankle_sprain_mvp",
+    "condition": "ankle_sprain",
+    "condition_name_zh": "踝关节扭伤",
+    "body_part": "ankle",
+    "source": {
+      "name": "Ankle sprain rehabilitation principles (structured summary)",
+      "url": "https://www.jospt.org/",
+      "authority": "guideline_summary",
+      "language": "en",
+      "copyright_note": "学习项目结构化摘要,请以最新指南和医生评估为准"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "急性期",
+        "week_range": "0-1",
+        "goals": ["控制肿胀疼痛", "保护受伤组织", "维持无痛活动"],
+        "precautions": ["遵循 PRICE/POLICE 原则", "避免负重疼痛", "严重者需就医排除骨折"],
+        "allowed_exercise_tags": ["circulation", "gentle_ankle_rom", "distal_lower_limb"],
+        "forbidden_exercise_tags": ["jumping", "running", "high_impact", "pivoting"],
+        "weight_bearing": {"status": "as_tolerated", "description": "在可耐受范围内保护性负重"},
+        "range_of_motion_limits": {"avoid_end_range_painful": true},
+        "progression_criteria": ["肿胀减轻", "步行无明显疼痛"],
+        "regression_criteria": ["疼痛加重", "肿胀增加"],
+        "red_flags": ["明显畸形", "无法负重", "剧烈疼痛", "麻木或颜色变化"],
+        "daily_template": {"frequency": "每日1-2次", "session_duration_minutes": "10-20", "structure": [
+          {"block": "循环", "exercise_tags": ["circulation", "distal_lower_limb"], "duration": "5分钟"},
+          {"block": "温和活动度", "exercise_tags": ["gentle_ankle_rom"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "subacute",
+        "phase_name": "早期功能恢复",
+        "week_range": "1-3",
+        "goals": ["改善活动度", "恢复步态", "启动本体感觉"],
+        "precautions": ["避免快速切换和跳跃", "疼痛不超过3/10"],
+        "allowed_exercise_tags": ["gentle_ankle_rom", "balance_basic", "calf_strength_light", "distal_lower_limb"],
+        "forbidden_exercise_tags": ["jumping", "running", "high_impact", "pivoting"],
+        "weight_bearing": {"status": "full_as_tolerated", "description": "多数患者恢复完全负重"},
+        "range_of_motion_limits": {"avoid_end_range_painful": true},
+        "progression_criteria": ["步行接近正常", "单腿站立稳定 10-20 秒"],
+        "regression_criteria": ["肿胀反复", "疼痛超过3/10"],
+        "red_flags": ["剧痛", "关节不稳", "麻木"],
+        "daily_template": {"frequency": "每日或隔日", "session_duration_minutes": "15-25", "structure": [
+          {"block": "活动度", "exercise_tags": ["gentle_ankle_rom"], "duration": "5-10分钟"},
+          {"block": "力量与平衡", "exercise_tags": ["calf_strength_light", "balance_basic"], "duration": "10-15分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能强化期",
+        "week_range": "3-8",
+        "goals": ["提升踝周力量", "神经肌肉控制", "为回归运动准备"],
+        "precautions": ["回归跑跳前应评估通过", "避免疼痛训练"],
+        "allowed_exercise_tags": ["balance_basic", "calf_strength_light", "low_load_strength", "hip_control", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["high_impact", "jumping", "pivoting"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {},
+        "progression_criteria": ["双侧对称力量", "动态平衡改善"],
+        "regression_criteria": ["训练后肿胀疼痛"],
+        "red_flags": ["剧痛", "关节不稳", "反复扭伤"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "20-30", "structure": [
+          {"block": "热身", "exercise_tags": ["gentle_ankle_rom"], "duration": "5分钟"},
+          {"block": "力量控制", "exercise_tags": ["calf_strength_light", "hip_control"], "duration": "10-15分钟"},
+          {"block": "平衡", "exercise_tags": ["balance_basic"], "duration": "5-10分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "low_back_pain_mvp",
+    "condition": "low_back_pain",
+    "condition_name_zh": "非特异性下腰痛",
+    "body_part": "lumbar_spine",
+    "source": {
+      "name": "Low back pain guideline principles (structured summary)",
+      "url": "https://www.nice.org.uk/guidance/ng59",
+      "authority": "guideline_summary",
+      "language": "en",
+      "copyright_note": "学习项目结构化摘要,请以原始指南为准"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "急性疼痛控制期",
+        "week_range": "0-2",
+        "goals": ["排查红色信号", "保持可耐受活动", "避免长期卧床", "降低疼痛敏感"],
+        "precautions": ["避免突然大重量搬举", "避免快速扭转", "疼痛明显加重时停止"],
+        "allowed_exercise_tags": ["walking", "gentle_mobility", "breathing", "core_control_low_load"],
+        "forbidden_exercise_tags": ["heavy_lifting", "loaded_rotation", "high_impact", "max_flexion"],
+        "weight_bearing": {"status": "as_tolerated", "description": "在可耐受范围内维持日常活动"},
+        "range_of_motion_limits": {"avoid_end_range_loaded_flexion": true},
+        "progression_criteria": ["无红色信号", "日常活动疼痛可控", "温和活动后不持续加重"],
+        "regression_criteria": ["放射痛加重", "麻木或无力", "疼痛持续恶化"],
+        "red_flags": ["大小便功能异常", "会阴区麻木", "进行性下肢无力", "发热或近期严重外伤", "夜间痛或不明原因体重下降"],
+        "daily_template": {"frequency": "每日", "session_duration_minutes": "10-20", "structure": [
+          {"block": "温和活动", "exercise_tags": ["walking", "gentle_mobility"], "duration": "5-10分钟"},
+          {"block": "低负荷核心控制", "exercise_tags": ["core_control_low_load"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能恢复期",
+        "week_range": "2-8",
+        "goals": ["恢复躯干控制", "提升髋部和核心耐力", "逐步恢复工作/运动负荷"],
+        "precautions": ["避免一次增加过多训练量", "避免疼痛持续超过24小时", "避免强行拉伸"],
+        "allowed_exercise_tags": ["core_control", "hip_hinge", "glute_activation", "mobility", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["heavy_lifting", "loaded_rotation", "high_impact"],
+        "weight_bearing": {"status": "as_tolerated", "description": "按疼痛反应逐步增加"},
+        "range_of_motion_limits": {"avoid_end_range_loaded_flexion": true},
+        "progression_criteria": ["核心控制动作可稳定完成", "步行或低冲击有氧后无明显加重", "能维持正确髋铰链动作"],
+        "regression_criteria": ["症状向下肢放射", "训练后疼痛持续超过24小时", "动作时腰部代偿明显"],
+        "red_flags": ["下肢麻木或无力", "大小便异常", "静息痛明显加重", "发热或外伤后疼痛"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "20-35", "structure": [
+          {"block": "核心控制", "exercise_tags": ["core_control"], "duration": "10分钟"},
+          {"block": "髋部激活", "exercise_tags": ["glute_activation", "hip_hinge"], "duration": "10分钟"},
+          {"block": "低冲击有氧", "exercise_tags": ["low_impact_aerobic"], "duration": "10-15分钟"}
+        ]}
+      },
+      {
+        "phase": "strengthening",
+        "phase_name": "力量与再训练期",
+        "week_range": ">8",
+        "goals": ["提升整体力量耐力", "改善搬举动作", "预防复发"],
+        "precautions": ["严格控制搬举技术", "避免疲劳下大重量", "如反复出现症状及时评估"],
+        "allowed_exercise_tags": ["core_control", "hip_hinge", "glute_activation", "mobility", "low_impact_aerobic", "low_load_strength"],
+        "forbidden_exercise_tags": ["heavy_lifting", "loaded_rotation", "high_impact"],
+        "weight_bearing": {"status": "full", "description": "完全负重"},
+        "range_of_motion_limits": {},
+        "progression_criteria": ["日常和工作动作稳定无痛", "运动耐力改善"],
+        "regression_criteria": ["症状反复", "放射痛出现"],
+        "red_flags": ["麻木无力", "大小便异常", "夜间痛加重"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "30-45", "structure": [
+          {"block": "热身", "exercise_tags": ["mobility"], "duration": "5-10分钟"},
+          {"block": "力量与控制", "exercise_tags": ["core_control", "hip_hinge", "low_load_strength"], "duration": "20分钟"},
+          {"block": "有氧", "exercise_tags": ["low_impact_aerobic"], "duration": "10-15分钟"}
+        ]}
+      }
+    ]
+  },
+  {
+    "protocol_id": "lumbar_disc_herniation_mvp",
+    "condition": "lumbar_disc_herniation",
+    "condition_name_zh": "腰椎间盘突出(保守方向)",
+    "body_part": "lumbar_spine",
+    "source": {
+      "name": "Conservative management principles for lumbar disc herniation (structured summary)",
+      "url": "",
+      "authority": "general_summary",
+      "language": "zh",
+      "copyright_note": "学习项目结构化摘要。腰椎间盘突出属于医学诊断范畴,应遵医嘱。本内容仅为保守方向的一般化整理。"
+    },
+    "phases": [
+      {
+        "phase": "acute",
+        "phase_name": "急性期(症状明显期)",
+        "week_range": "0-2",
+        "goals": ["排查神经症状", "降低疼痛敏感", "维持可耐受日常活动"],
+        "precautions": ["避免搬举重物", "避免长期弯腰前屈", "出现下肢无力/麻木/大小便异常必须立即就医"],
+        "allowed_exercise_tags": ["walking", "gentle_mobility", "breathing", "core_control_low_load"],
+        "forbidden_exercise_tags": ["heavy_lifting", "loaded_rotation", "high_impact", "max_flexion"],
+        "weight_bearing": {"status": "as_tolerated", "description": "在可耐受范围内保持日常活动,不长期卧床"},
+        "range_of_motion_limits": {"avoid_end_range_loaded_flexion": true},
+        "progression_criteria": ["无神经症状进展", "日常活动可耐受", "疼痛可控"],
+        "regression_criteria": ["下肢放射痛加重", "麻木或无力", "疼痛剧烈影响睡眠"],
+        "red_flags": ["下肢肌力下降", "大小便功能异常", "会阴区麻木", "严重疼痛无法缓解", "发热或严重外伤后"],
+        "daily_template": {"frequency": "每日", "session_duration_minutes": "10-20", "structure": [
+          {"block": "温和活动", "exercise_tags": ["walking", "gentle_mobility"], "duration": "5-10分钟"},
+          {"block": "核心低负荷", "exercise_tags": ["core_control_low_load"], "duration": "5-10分钟"}
+        ]}
+      },
+      {
+        "phase": "recovery",
+        "phase_name": "功能恢复期",
+        "week_range": "2-12",
+        "goals": ["改善躯干控制", "提升下肢和髋部稳定", "教育搬举/坐姿/日常动作"],
+        "precautions": ["避免负重扭转", "避免疲劳下弯腰搬举", "神经症状反复要及时复诊"],
+        "allowed_exercise_tags": ["core_control", "hip_hinge", "glute_activation", "mobility", "low_impact_aerobic"],
+        "forbidden_exercise_tags": ["heavy_lifting", "loaded_rotation", "high_impact"],
+        "weight_bearing": {"status": "as_tolerated", "description": "按耐受度逐步增加"},
+        "range_of_motion_limits": {"avoid_end_range_loaded_flexion": true},
+        "progression_criteria": ["无放射痛", "核心控制动作稳定", "日常动作无代偿"],
+        "regression_criteria": ["下肢放射痛出现", "训练后疼痛超过24小时"],
+        "red_flags": ["下肢麻木/无力", "大小便异常", "夜间痛"],
+        "daily_template": {"frequency": "每周3-5次", "session_duration_minutes": "20-35", "structure": [
+          {"block": "热身", "exercise_tags": ["mobility"], "duration": "5分钟"},
+          {"block": "核心与髋部", "exercise_tags": ["core_control", "hip_hinge", "glute_activation"], "duration": "15-20分钟"},
+          {"block": "低冲击有氧", "exercise_tags": ["low_impact_aerobic"], "duration": "10分钟"}
+        ]}
+      }
+    ]
+  }
+]

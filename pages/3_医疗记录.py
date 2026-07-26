@@ -1,0 +1,196 @@
+"""医疗记录页面。
+
+设计重点
+--------
+- 列表项展示风险等级 badge 和紧急提示。
+- 详情页展示结构化关键发现、异常指标表、风险信息,
+  原始 JSON 仍可展开查看,便于学习阶段对照。
+"""
+
+import json
+
+import streamlit as st
+
+from config.settings import is_embedding_available
+from services.record_service import (
+    create_record,
+    delete_record,
+    draft_summary,
+    get_record,
+    list_records,
+)
+from storage.db import init_db
+
+init_db()
+
+RISK_BADGES = {
+    "high": "🔴 高风险",
+    "medium": "🟡 中风险",
+    "low": "🟢 低风险",
+}
+
+st.title("🗂️ 医疗记录")
+st.caption("保存体检报告、就诊记录、症状记录、用药记录等个人健康资料。")
+
+# ============================================================
+# 索引管理(向量库重建)
+# ============================================================
+with st.expander("🔍 向量索引(用于 AI 语义检索)"):
+    if not is_embedding_available():
+        st.info("当前未配置 ARK_EMBEDDING_MODEL,语义检索未启用。")
+        st.caption(
+            "在 .env 中加上 `ARK_EMBEDDING_MODEL=ep-xxxxx`(方舟控制台创建的 "
+            "embedding endpoint)即可启用。"
+        )
+    else:
+        st.caption(
+            "新增/删除记录时索引会自动同步。如果你想批量重建索引(例如改了切分策略,"
+            "或想把之前未索引的存量记录补进去),点击下方按钮。"
+        )
+        if st.button("🔁 重建所有医疗记录的向量索引"):
+            with st.spinner("正在重建索引,这可能需要 10-60 秒..."):
+                from agents.retrieval.medical_record_indexer import reindex_all
+
+                all_records = list_records()
+                stats = reindex_all(all_records)
+            st.success(
+                f"重建完成:已索引 {stats['records_indexed']} 条记录,"
+                f"共 {stats['chunks_total']} 个片段(跳过 {stats['records_skipped']} 条空记录)。"
+            )
+
+
+record_tab, create_tab, detail_tab = st.tabs(["记录列表", "新增记录", "记录详情"])
+
+
+with record_tab:
+    record_type = st.selectbox(
+        "筛选记录类型",
+        ["全部", "体检报告", "就诊记录", "检查报告", "用药记录", "症状记录", "其他"],
+    )
+    records = list_records(record_type)
+
+    if not records:
+        st.info("暂无记录。你可以切换到“新增记录”添加第一条医疗记录。")
+    else:
+        for record in records:
+            with st.container(border=True):
+                badge = RISK_BADGES.get(record.get("risk_level"), "")
+                st.write(f"**{record['title']}** {badge}")
+                st.caption(
+                    f"#{record['id']} · {record['record_type']} · "
+                    f"{record.get('record_date') or '未填写日期'}"
+                )
+                st.write(record.get("ai_summary") or "暂无摘要")
+                if record.get("urgent_warning"):
+                    st.error("❗ 该记录存在紧急信号,请立即就医。")
+                if st.button("删除", key=f"delete_{record['id']}"):
+                    delete_record(record["id"])
+                    st.rerun()
+
+
+with create_tab:
+    with st.form("create_record_form"):
+        record_type = st.selectbox(
+            "记录类型",
+            ["体检报告", "就诊记录", "检查报告", "用药记录", "症状记录", "其他"],
+        )
+        title = st.text_input("标题", placeholder="例如:年度体检报告")
+        record_date = st.date_input("记录日期", value=None)
+        original_text = st.text_area(
+            "原始内容",
+            height=240,
+            placeholder="在这里粘贴体检报告、医生建议、检查结果或症状记录...",
+        )
+        submitted = st.form_submit_button("解析并保存")
+
+    if submitted:
+        if not title.strip():
+            st.error("请填写标题。")
+        elif not original_text.strip():
+            st.error("请填写原始内容。")
+        else:
+            with st.spinner("AI 正在结构化解析记录..."):
+                summary = draft_summary(
+                    original_text, record_type=record_type, title=title.strip()
+                )
+            record_id = create_record(
+                {
+                    "record_type": record_type,
+                    "title": title.strip(),
+                    "record_date": record_date.isoformat() if record_date else None,
+                    "original_text": original_text,
+                    **summary,
+                }
+            )
+            st.success(f"已保存医疗记录 #{record_id}")
+            if summary.get("urgent_warning"):
+                st.error("❗ 该记录被判定为紧急信号,请立即就医确认。")
+            elif summary.get("risk_level") == "high":
+                st.warning("⚠️ 该记录风险等级为高,请尽快咨询医生。")
+
+    from ui.progress import render_recent_logs
+    render_recent_logs("record_summarize", limit=5)
+
+
+with detail_tab:
+    records = list_records()
+    if not records:
+        st.info("暂无记录可查看。")
+    else:
+        record_options = {f"#{r['id']} {r['title']}": r["id"] for r in records}
+        selected_label = st.selectbox("选择记录", list(record_options.keys()))
+        selected = get_record(record_options[selected_label])
+
+        if selected:
+            badge = RISK_BADGES.get(selected.get("risk_level"), "")
+            st.subheader(f"{selected['title']}  {badge}")
+            st.caption(
+                f"{selected['record_type']} · {selected.get('record_date') or '未填写日期'}"
+            )
+
+            if selected.get("urgent_warning"):
+                st.error("❗ 紧急信号:请立即咨询医生或拨打急救电话。")
+
+            # 解析 structured_data_json,便于按结构化字段渲染。
+            structured: dict = {}
+            try:
+                structured = json.loads(selected.get("structured_data_json") or "{}")
+            except json.JSONDecodeError:
+                structured = {}
+
+            st.markdown("### AI 摘要")
+            st.write(selected.get("ai_summary") or "暂无摘要")
+
+            findings = structured.get("key_findings") or []
+            if findings:
+                st.markdown("### 关键发现")
+                for item in findings:
+                    st.markdown(f"- {item}")
+
+            indicators = structured.get("abnormal_indicators") or []
+            if indicators:
+                st.markdown("### 异常指标")
+                st.table(
+                    [
+                        {
+                            "指标": i.get("name", ""),
+                            "数值": i.get("value", ""),
+                            "状态": i.get("status", ""),
+                        }
+                        for i in indicators
+                    ]
+                )
+
+            st.markdown("### 风险提示")
+            st.warning(selected.get("risk_notes") or "暂无风险提示")
+
+            with st.expander("查看完整结构化数据(JSON)"):
+                st.json(structured or {"note": "无结构化数据"})
+
+            st.markdown("### 原始文本")
+            st.text_area(
+                "原始文本",
+                selected.get("original_text") or "",
+                height=220,
+                disabled=True,
+            )

@@ -1,0 +1,89 @@
+# ============================================================
+# .gitignore for MyDoctor (Python/LangChain + FastAPI + Flutter)
+# ⚠️ 注意: .gitignore 不支持行内注释,注释必须独占一行
+# ============================================================
+
+# ===== 🔴 敏感数据(绝对不能提交)=====
+.env
+.env.local
+.env.*.local
+# 保留模板文件
+!.env.example
+
+# 医疗项目数据 —— 可能含患者信息
+data/mydoctor.db
+# 向量库运行时产物,可重建
+data/chroma/
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# 密钥 / 凭证
+secrets/
+credentials.json
+*.pem
+*.key
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+dist/
+build/
+wheels/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+ENV/
+
+# 测试 / 类型检查缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ===== Streamlit =====
+# 只挡机密,保留 config.toml
+.streamlit/secrets.toml
+
+# ===== Flutter / Dart(为 v2 移动端预留)=====
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/build/
+**/ios/Pods/
+**/ios/.symlinks/
+**/android/.gradle/
+**/android/local.properties
+**/android/key.properties
+**/*.g.dart
+**/*.freezed.dart
+**/*.mocks.dart
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# ===== Claude Code 本地配置 =====
+.claude/
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 日志 =====
+*.log
+logs/

@@ -1,0 +1,31 @@
+streamlit==1.45.1
+python-dotenv==1.0.1
+pydantic==2.9.2
+pytest==9.1.1
+langchain==0.3.27
+langchain-core==0.3.78
+
+# Agent 工作流
+langgraph==0.2.62
+
+# RAG 向量检索
+# 注意:必须用 0.2.x+ 才有 Python 3.13 的 wheel
+langchain-chroma>=0.2.0
+langchain-text-splitters>=0.3.9
+
+# 本地 embedding(可选,默认走方舟时不会被使用,但 import 时需要)
+# 首次启动会自动下载 ~120MB 模型到 ~/.cache/huggingface/
+langchain-huggingface>=0.1.2
+sentence-transformers>=3.0.0
+# sentence-transformers 在某些 import 路径上会硬性 import torchvision,
+# 即使我们只做文本 embedding;不装它会报 "No module named 'torchvision'"。
+torchvision>=0.20.0
+
+# 默认 provider:火山方舟(OpenAI 兼容,chat + embedding)
+langchain-openai==0.2.14
+
+# 可选:DeepSeek 官方 provider
+# langchain-deepseek==0.1.3
+
+# 可选:本地 Ollama 模型支持
+# langchain-ollama==0.2.3

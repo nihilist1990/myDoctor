@@ -1,0 +1,12 @@
+# Streamlit 配置
+# 文档:https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+
+[server]
+# 关掉文件 watcher,避免和 torch._classes 产生"已知虚惊"错误日志。
+# 代价:你改代码后浏览器不会自动刷新,需要手动 Ctrl+R。
+# 想恢复自动刷新,把下面这行改成 "auto" 或删掉整行。
+fileWatcherType = "none"
+
+[browser]
+# 避免 Streamlit 启动时弹出"是否发送匿名使用数据"提示
+gatherUsageStats = false
