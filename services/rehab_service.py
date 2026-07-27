@@ -379,6 +379,42 @@ PHASE_LABELS = {
 }
 
 
+def _enrich_exercises_from_candidates(structured: dict[str, Any]) -> None:
+    """把 exercise_library.json 里的 video_url / pose_check_rules / progression
+    根据 exercise_id 反查回填到 LLM 输出的每个动作上。
+
+    设计取舍
+    --------
+    - 这些字段 LLM 不需要"生成",只需要从候选动作库带出。让 LLM 输出它们
+      纯属浪费 token,还容易触发 JSON 截断。
+    - 现在 schema 已经把它们从 RehabExercise 里移除,由这里根据 exercise_id
+      反查候选动作库统一注入,保证 UI/工具后续引用不会丢字段。
+    - 原地修改 structured,不返回值。
+    """
+    candidates = (structured.get("rule_engine") or {}).get("candidate_exercises") or []
+    if not candidates:
+        return
+
+    by_id: dict[str, dict[str, Any]] = {
+        c.get("exercise_id"): c for c in candidates if c.get("exercise_id")
+    }
+    if not by_id:
+        return
+
+    for day in structured.get("weekly_schedule") or []:
+        for ex in day.get("planned_exercises") or []:
+            src = by_id.get(ex.get("exercise_id") or "")
+            if not src:
+                continue
+            # 只补空字段,不覆盖 LLM 已经写出的内容
+            if not ex.get("video_url"):
+                ex["video_url"] = src.get("video_url", "")
+            if not ex.get("pose_check_rules"):
+                ex["pose_check_rules"] = src.get("pose_check_rules") or []
+            if not ex.get("progression_note"):
+                ex["progression_note"] = src.get("progression", "")
+
+
 def render_plan_to_markdown(plan: dict[str, Any]) -> str:
     """把结构化 RehabPlan dict 渲染成可读 Markdown。"""
     lines: list[str] = []
@@ -419,38 +455,10 @@ def render_plan_to_markdown(plan: dict[str, Any]) -> str:
             stops = day.get("stop_conditions") or []
             if stops:
                 lines.append("**停止条件**:" + "；".join(stops))
-    else:
-        exercises = plan.get("exercises") or []
-        if exercises:
-            lines.append("\n## 训练动作")
-            for i, ex in enumerate(exercises, 1):
-                exercise_id = ex.get("exercise_id") or ""
-                title = ex.get("name", "")
-                if exercise_id:
-                    title = f"{title} (`{exercise_id}`)"
-                lines.append(f"\n### {i}. {title}")
-                if ex.get("purpose"):
-                    lines.append(f"**目的**:{ex['purpose']}")
-                if ex.get("description"):
-                    lines.append(f"**做法**:{ex['description']}")
-                if ex.get("sets_or_duration"):
-                    lines.append(f"**组数/时长**:{ex['sets_or_duration']}")
-                if ex.get("frequency"):
-                    lines.append(f"**频率**:{ex['frequency']}")
-                if ex.get("pain_threshold"):
-                    lines.append(f"**疼痛标尺**:{ex['pain_threshold']}")
-                if ex.get("progression_note"):
-                    lines.append(f"**进阶/退阶**:{ex['progression_note']}")
-                if ex.get("video_url"):
-                    lines.append(f"**视频演示**:{ex['video_url']}")
-                if ex.get("pose_check_rules"):
-                    lines.append("**动作识别规则(预留)**:")
-                    for rule in ex["pose_check_rules"]:
-                        lines.append(f"- {rule}")
-        elif phase == "acute":
-            lines.append(
-                "\n## 训练动作\n_急性期不进行训练_,以休息、冰敷、加压、抬高(RICE)为主。"
-            )
+    elif phase == "acute":
+        lines.append(
+            "\n## 训练动作\n_急性期不进行训练_,以休息、冰敷、加压、抬高(RICE)为主。"
+        )
 
     if plan.get("progression_criteria"):
         lines.append(f"\n## 进阶判定\n{plan['progression_criteria']}")
@@ -764,6 +772,7 @@ def generate_plan_stream(
     structured["rehab_knowledge_items"] = context.get("rehab_knowledge_items", [])
     structured["rule_engine"] = context.get("rule_engine", {})
     structured["case_extraction"] = context.get("case_extraction", {})
+    _enrich_exercises_from_candidates(structured)
     plan_text = render_plan_to_markdown(structured)
     yield ("step_done", key, pct, msg, time.perf_counter() - t0)
 

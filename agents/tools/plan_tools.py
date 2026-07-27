@@ -158,12 +158,17 @@ def propose_rehab_focus_tool(
         return _to_json({"ok": False, "reason": result.get("reason", "生成失败")})
 
     plan_json = result.get("plan_json") or {}
+    # 从 weekly_schedule 汇总当阶段总动作数(schema 已去掉 exercises 兼容字段)
+    exercises_count = sum(
+        len(day.get("planned_exercises") or [])
+        for day in (plan_json.get("weekly_schedule") or [])
+    )
     short = {
         "ok": True,
         "target_condition": plan_json.get("target_condition", ""),
         "phase": plan_json.get("phase", ""),
         "principles": (plan_json.get("principles") or [])[:3],
-        "exercises_count": len(plan_json.get("exercises") or []),
+        "exercises_count": exercises_count,
         "red_flags": (plan_json.get("red_flags") or [])[:4],
         "recommended_specialist": plan_json.get("recommended_specialist", []),
         "evidence_basis": plan_json.get("evidence_basis", []),
@@ -222,7 +227,7 @@ def generate_rehab_plan_tool(
         "phase": plan_json.get("phase", ""),
         "duration_estimate": plan_json.get("duration_estimate", ""),
         "principles": plan_json.get("principles", []),
-        "exercises": plan_json.get("exercises", []),
+        "weekly_schedule": plan_json.get("weekly_schedule", []),
         "progression_criteria": plan_json.get("progression_criteria", ""),
         "red_flags": plan_json.get("red_flags", []),
         "avoid_actions": plan_json.get("avoid_actions", []),

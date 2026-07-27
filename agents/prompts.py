@@ -258,24 +258,24 @@ REHAB_PLAN_USER_TEMPLATE = """
 
 按 RehabPlan schema 输出。重点:
 - 先判 phase;
-- **优先输出 weekly_schedule(每日计划)**,建议 3-5 天;每一天包含 focus、planned_exercises、monitoring、stop_conditions;
-- **每天的 planned_exercises 控制在 2-4 个动作**,避免生成过长;
+- **优先输出 weekly_schedule(每日计划)**,建议 **3 天**,最多不超过 4 天;每一天包含 focus、planned_exercises、monitoring、stop_conditions;
+- **每天的 planned_exercises 控制在 2-3 个动作**,不要更多;
 - **planned_exercises 必须从"结构化康复规则引擎结果"的候选动作中选择**,不要自创动作;
-- **exercises 兼容字段应留空数组 []**,不要重复列出 weekly_schedule 中的动作(避免 JSON 输出翻倍膨胀被 max_tokens 截断);
-- exercise_id / video_url / pose_check_rules 必须尽量从候选动作中原样带出;
+- exercise_id 必须原样带出;
+- video_url / pose_check_rules / progression_note **不要输出**,由系统在后处理阶段自动从候选动作库反查填充;
 - 若规则引擎未匹配到 protocol 或候选动作为空,不要编造训练动作,只给原则、红色信号和就医建议;
-- evidence_basis 必须可追溯到上面具体字段、医疗记录、权威康复知识库、结构化 protocol 或"用户临时输入";
-- red_flags 至少 4 条;
-- recommended_specialist 至少 1 项;
-- safety_notes 必须强调专业指导和不替代医生。
+- evidence_basis 必须可追溯到上面具体字段、医疗记录、权威康复知识库、结构化 protocol 或"用户临时输入",每条 25 字以内,最多 5 条;
+- red_flags 4-6 条,每条 20 字以内;
+- recommended_specialist 1-2 项;
+- safety_notes 必须强调专业指导和不替代医生,150 字以内。
 
 **输出长度约束(重要,防止被 max_tokens 截断导致 JSON 不合法):**
-- 每个动作的 description 保持 40 字以内、purpose 20 字以内;
-- 每个动作的 progression_note 30 字以内;
-- monitoring / stop_conditions 每条不超过 25 字;
-- safety_notes 200 字以内;
-- 不要在字段里长段罗列理由,依据放到 evidence_basis 列表,每条 30 字以内;
-- 全文控制在 6000 中文字符以内。
+- 每个动作的 name ≤ 12 字;purpose ≤ 12 字;description ≤ 30 字;
+- sets_or_duration / frequency / pain_threshold 各 ≤ 20 字;
+- monitoring / stop_conditions 每条 ≤ 20 字,stop_conditions 数量 ≤ 3;
+- principles 3-4 条,每条 ≤ 25 字;
+- progression_criteria ≤ 40 字;
+- **全文控制在 3500 中文字符以内**。
 """.strip()
 
 

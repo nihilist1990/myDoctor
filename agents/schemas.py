@@ -212,40 +212,22 @@ class RehabExercise(BaseModel):
     - 不强制 sets/reps 数字字段,因为康复动作很多以"持续秒数""活动度"等
       非组数维度衡量,用 sets_or_duration 文本字段更合适。
     - pain_threshold 是康复独有的关键字段,用于训练时自我监测。
+    - video_url / pose_check_rules / progression_note 由 service 层后处理时
+      从候选动作库(exercise_id 反查)自动注入,不让 LLM 输出,避免 token 浪费。
     """
 
     exercise_id: str = Field(
         default="",
         description="动作库中的 exercise_id。必须来自候选动作列表,不要自创。",
     )
-    name: str = Field(description="动作名,简洁清楚,例如 '直腿抬高'、'踝泵'")
-    purpose: str = Field(
-        description="该动作的康复目的,例如 '强化股四头肌'、'恢复屈膝活动度'"
-    )
-    description: str = Field(
-        description="做法描述,1-3 句话,关键发力或姿势要点必须写清"
-    )
-    sets_or_duration: str = Field(
-        description="组数/次数或持续时间,例如 '3 组 × 10 次' 或 '保持 30 秒,做 3 次'"
-    )
-    frequency: str = Field(
-        description="频率,例如 '每天 2 次'、'隔天 1 次'、'每周 3 次'"
-    )
+    name: str = Field(description="动作名,例如 '直腿抬高'")
+    purpose: str = Field(description="康复目的,15 字以内")
+    description: str = Field(description="做法要点,40 字以内")
+    sets_or_duration: str = Field(description="组数/次数或持续时间")
+    frequency: str = Field(description="频率,例如 '每天 2 次'")
     pain_threshold: str = Field(
         default="疼痛不超过 3/10;若超过则停止",
-        description="疼痛标尺,用户在练习时按此自我监测",
-    )
-    progression_note: str = Field(
-        default="",
-        description="进阶或退阶提示,例如 '能轻松完成 3 组 × 15 次后再加阻力'",
-    )
-    video_url: str = Field(
-        default="",
-        description="动作演示视频 URL。候选动作中为空则留空。",
-    )
-    pose_check_rules: list[dict] = Field(
-        default_factory=list,
-        description="动作正确性识别规则,直接从候选动作库带出。",
+        description="疼痛标尺",
     )
 
 
@@ -315,15 +297,8 @@ class RehabPlan(BaseModel):
     weekly_schedule: list[RehabDay] = Field(
         default_factory=list,
         description=(
-            "每日康复计划。优先输出 3-7 天安排;每一天必须包含 focus、planned_exercises、monitoring、stop_conditions。"
+            "每日康复计划。优先输出 3-5 天安排;每一天必须包含 focus、planned_exercises、monitoring、stop_conditions。"
             "如果阶段不适合训练(如 acute 且红色信号风险高),可以为空,并在 principles/safety_notes 中说明。"
-        ),
-    )
-    exercises: list[RehabExercise] = Field(
-        default_factory=list,
-        description=(
-            "兼容旧版字段:本阶段建议动作列表。新计划应优先使用 weekly_schedule;"
-            "如果 weekly_schedule 已填,这里可放去重后的动作总表。"
         ),
     )
     progression_criteria: str = Field(
