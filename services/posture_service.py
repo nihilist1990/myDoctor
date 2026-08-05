@@ -42,15 +42,27 @@ LEVEL_LABELS = {
 # 持久化
 # ============================================================
 
-def list_plans() -> list[dict[str, Any]]:
+def list_plans(user_id: int) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM posture_plans ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM posture_plans WHERE user_id = ? "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id,),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
+def get_plan(user_id: int, plan_id: int) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM posture_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        ).fetchone()
+    return row_to_dict(row)
+
+
 def save_plan(
+    user_id: int,
     target_condition: str,
     training_level: str,
     plan_text: str,
@@ -61,10 +73,11 @@ def save_plan(
         cursor = conn.execute(
             """
             INSERT INTO posture_plans
-                (target_condition, training_level, plan_text, safety_notes, plan_json)
-            VALUES (?, ?, ?, ?, ?)
+                (user_id, target_condition, training_level, plan_text, safety_notes, plan_json)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 target_condition,
                 training_level,
                 plan_text,
@@ -75,17 +88,20 @@ def save_plan(
         return int(cursor.lastrowid)
 
 
-def delete_plan(plan_id: int) -> None:
+def delete_plan(user_id: int, plan_id: int) -> None:
     with get_connection() as conn:
-        conn.execute("DELETE FROM posture_plans WHERE id = ?", (plan_id,))
+        conn.execute(
+            "DELETE FROM posture_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        )
 
 
 # ============================================================
 # 上下文与渲染
 # ============================================================
 
-def _build_context(condition: str, training_level: str, user_intent: str) -> dict[str, Any]:
-    profile = get_profile()
+def _build_context(user_id: int, condition: str, training_level: str, user_intent: str) -> dict[str, Any]:
+    profile = get_profile(user_id)
     protocol = get_protocol(condition) or {}
 
     rule_engine = build_rule_engine_context(condition, training_level)
@@ -175,6 +191,7 @@ def _step(key: str) -> tuple[str, int, str]:
 
 
 def generate_plan(
+    user_id: int,
     condition: str,
     training_level: str = "gentle",
     user_intent: str = "",
@@ -185,6 +202,7 @@ def generate_plan(
     """
     final: dict[str, Any] | None = None
     for event in generate_plan_stream(
+        user_id,
         condition=condition,
         training_level=training_level,
         user_intent=user_intent,
@@ -195,6 +213,7 @@ def generate_plan(
 
 
 def generate_plan_stream(
+    user_id: int,
     condition: str,
     training_level: str = "gentle",
     user_intent: str = "",
@@ -216,6 +235,7 @@ def generate_plan_stream(
         source="体态页面",
         summary=f"体态方案生成: {condition}",
         input_json={"condition": condition, "training_level": training_level, "user_intent": user_intent},
+        user_id=user_id,
     )
     log_ctx.__enter__()
     _log_ctx_exited = False
@@ -271,7 +291,7 @@ def generate_plan_stream(
     key, pct, msg = _step("rules")
     yield ("step_start", key, pct, msg)
     t0 = time.perf_counter()
-    context = _build_context(condition, training_level, user_intent)
+    context = _build_context(user_id, condition, training_level, user_intent)
     yield ("step_done", key, pct, msg, time.perf_counter() - t0)
 
     # Step 3: LLM 生成

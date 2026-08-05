@@ -52,6 +52,7 @@ class ConductorState(TypedDict, total=False):
 
     user_message: str
     thread_id: str
+    user_id: int
     intent: dict  # Pydantic 转 dict 后存进来,便于序列化
     final_answer: str
     tool_calls: list[dict]
@@ -178,7 +179,8 @@ def _react_node(state: ConductorState) -> dict[str, Any]:
 
     user_message = state["user_message"]
     thread_id = state["thread_id"]
-    result = run_agent(user_message, thread_id=thread_id)
+    user_id = state["user_id"]
+    result = run_agent(user_message, thread_id=thread_id, user_id=user_id)
     return {
         "final_answer": result.get("final_answer", ""),
         "tool_calls": result.get("tool_calls", []),
@@ -240,7 +242,7 @@ def _build_graph():
 # 对外接口
 # ============================================================
 
-def run_conductor(user_message: str, thread_id: str) -> dict[str, Any]:
+def run_conductor(user_message: str, thread_id: str, user_id: int) -> dict[str, Any]:
     """同步执行 conductor 工作流。
 
     返回结构和 run_agent() 一致,便于在上层无缝替换:
@@ -255,6 +257,7 @@ def run_conductor(user_message: str, thread_id: str) -> dict[str, Any]:
     initial: ConductorState = {
         "user_message": user_message,
         "thread_id": thread_id,
+        "user_id": user_id,
     }
     final_state = graph.invoke(initial)
     return {
@@ -265,7 +268,7 @@ def run_conductor(user_message: str, thread_id: str) -> dict[str, Any]:
     }
 
 
-def run_conductor_stream(user_message: str, thread_id: str):
+def run_conductor_stream(user_message: str, thread_id: str, user_id: int):
     """流式版本。
 
     产出 (event_type, payload):
@@ -283,7 +286,11 @@ def run_conductor_stream(user_message: str, thread_id: str):
       graph.stream(stream_mode="messages")),但对学习更直观,可控性更强。
     """
     # 阶段 1:意图分类
-    initial: ConductorState = {"user_message": user_message, "thread_id": thread_id}
+    initial: ConductorState = {
+        "user_message": user_message,
+        "thread_id": thread_id,
+        "user_id": user_id,
+    }
     intent_update = _classify_intent_node(initial)
     intent = intent_update.get("intent", {})
     yield ("intent", intent)
@@ -317,7 +324,9 @@ def run_conductor_stream(user_message: str, thread_id: str):
     from agents.health_agent_react import run_agent_stream
 
     done_payload: dict[str, Any] | None = None
-    for event_type, payload in run_agent_stream(user_message, thread_id=thread_id):
+    for event_type, payload in run_agent_stream(
+        user_message, thread_id=thread_id, user_id=user_id
+    ):
         if event_type == "token":
             yield ("token", payload)
         elif event_type == "done":

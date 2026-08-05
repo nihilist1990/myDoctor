@@ -49,23 +49,27 @@ _INJURY_KEYWORDS = (
 # 持久化
 # ============================================================
 
-def list_plans() -> list[dict[str, Any]]:
+def list_plans(user_id: int) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM rehab_plans ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM rehab_plans WHERE user_id = ? "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id,),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def get_plan(plan_id: int) -> dict[str, Any] | None:
+def get_plan(user_id: int, plan_id: int) -> dict[str, Any] | None:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM rehab_plans WHERE id = ?", (plan_id,)
+            "SELECT * FROM rehab_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
         ).fetchone()
     return row_to_dict(row)
 
 
 def save_plan(
+    user_id: int,
     target_condition: str,
     phase: str,
     plan_text: str,
@@ -76,10 +80,11 @@ def save_plan(
         cursor = conn.execute(
             """
             INSERT INTO rehab_plans
-                (target_condition, phase, plan_text, safety_notes, plan_json)
-            VALUES (?, ?, ?, ?, ?)
+                (user_id, target_condition, phase, plan_text, safety_notes, plan_json)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 target_condition,
                 phase,
                 plan_text,
@@ -90,18 +95,22 @@ def save_plan(
         return int(cursor.lastrowid)
 
 
-def delete_plan(plan_id: int) -> None:
+def delete_plan(user_id: int, plan_id: int) -> None:
     with get_connection() as conn:
-        conn.execute("DELETE FROM rehab_plans WHERE id = ?", (plan_id,))
+        conn.execute(
+            "DELETE FROM rehab_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        )
 
 
-def set_plan_status(plan_id: int, status: str, reason: str = "") -> None:
+def set_plan_status(user_id: int, plan_id: int, status: str, reason: str = "") -> None:
     """更新康复计划运行时状态。status ∈ active / stopped。"""
     with get_connection() as conn:
         conn.execute(
             "UPDATE rehab_plans SET status = ?, status_reason = ?, "
-            "status_updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (status, reason or "", plan_id),
+            "status_updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND user_id = ?",
+            (status, reason or "", plan_id, user_id),
         )
 
 
@@ -109,7 +118,7 @@ def set_plan_status(plan_id: int, status: str, reason: str = "") -> None:
 # 依据检测
 # ============================================================
 
-def detect_rehab_evidence(scenario_description: str = "") -> dict[str, Any]:
+def detect_rehab_evidence(user_id: int, scenario_description: str = "") -> dict[str, Any]:
     """检查档案 + 医疗记录 + 临时场景描述里是否有康复依据。
 
     返回:
@@ -122,8 +131,8 @@ def detect_rehab_evidence(scenario_description: str = "") -> dict[str, Any]:
 
     使用粗粒度关键词匹配。学习项目阶段够用,生产环境可以升级到更智能的检测。
     """
-    profile = get_profile()
-    records = list_records()
+    profile = get_profile(user_id)
+    records = list_records(user_id)
     scenario_description = (scenario_description or "").strip()
 
     profile_hits: list[str] = []
@@ -299,6 +308,7 @@ def extract_rehab_case(
 
 
 def build_rehab_context(
+    user_id: int,
     scenario_description: str = "",
     user_intent: str = "",
     forced_phase: str | None = None,
@@ -309,13 +319,13 @@ def build_rehab_context(
     forced_phase: 如果用户在 UI 上手动选了阶段,会拼到 user_intent 里
                    作为给 LLM 的强约束(并不替换 schema 里的 phase 字段)。
     """
-    profile = get_profile()
+    profile = get_profile(user_id)
 
     def _val(field: str, default: str = "未填写") -> str:
         v = profile.get(field)
         return str(v) if v not in (None, "", 0) else default
 
-    medical_summaries = _summarize_records_for_rehab(list_records())
+    medical_summaries = _summarize_records_for_rehab(list_records(user_id))
     scenario_description = (scenario_description or "").strip() or "(无,以档案/记录为准)"
     case_extraction = case_extraction or extract_rehab_case(profile, scenario_description, user_intent)
     rehab_knowledge_context, rehab_knowledge_items = _build_rehab_knowledge_context(
@@ -489,6 +499,7 @@ def render_plan_to_markdown(plan: dict[str, Any]) -> str:
 # ============================================================
 
 def generate_plan(
+    user_id: int,
     scenario_description: str = "",
     user_intent: str = "",
     forced_phase: str | None = None,
@@ -511,6 +522,7 @@ def generate_plan(
     """
     final: dict[str, Any] | None = None
     for event in generate_plan_stream(
+        user_id,
         scenario_description=scenario_description,
         user_intent=user_intent,
         forced_phase=forced_phase,
@@ -543,6 +555,7 @@ def _step(key: str) -> tuple[str, int, str]:
 
 
 def generate_plan_stream(
+    user_id: int,
     scenario_description: str = "",
     user_intent: str = "",
     forced_phase: str | None = None,
@@ -575,6 +588,7 @@ def generate_plan_stream(
             "user_intent": user_intent,
             "forced_phase": forced_phase,
         },
+        user_id=user_id,
     )
     log_ctx.__enter__()
     _log_ctx_exited = False
@@ -599,7 +613,7 @@ def generate_plan_stream(
     key, pct, msg = _step("detect")
     yield ("step_start", key, pct, msg)
     t0 = time.perf_counter()
-    evidence = detect_rehab_evidence(scenario_description)
+    evidence = detect_rehab_evidence(user_id, scenario_description)
     if not evidence["has_evidence"]:
         result = {
             "ok": False,
@@ -629,7 +643,7 @@ def generate_plan_stream(
         return
     yield ("step_done", key, pct, msg, time.perf_counter() - t0)
 
-    profile = get_profile()
+    profile = get_profile(user_id)
 
     # ------------------------------------------------------------
     # Step 2: LLM 结构化抽取康复场景
@@ -712,7 +726,7 @@ def generate_plan_stream(
         v = profile.get(field)
         return str(v) if v not in (None, "", 0) else default
 
-    medical_summaries = _summarize_records_for_rehab(list_records())
+    medical_summaries = _summarize_records_for_rehab(list_records(user_id))
     intent_parts: list[str] = []
     if user_intent.strip():
         intent_parts.append(user_intent.strip())

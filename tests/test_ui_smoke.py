@@ -21,6 +21,12 @@ PAGE_FILES = sorted(
     for path in (PROJECT_ROOT / "pages").glob("*.py")
 )
 
+# 登录页在**已登录**态下会 st.switch_page("pages/1_首页.py") 把用户送走。
+# AppTest 单文件加载时解析不到兄弟页面(它只认 main script 所在目录),
+# 所以这个跳转会抛 StreamlitAPIException——是 AppTest 的限制,不是页面 bug。
+# 登录页改用 anonymous_page_test_factory 单独测(见下方 test_login_page_*)。
+LOGGED_IN_SWEEP_FILES = [p for p in PAGE_FILES if p.name != "0_登录.py"]
+
 
 def _assert_no_exception(app: AppTest, page_name: str) -> None:
     """给 AppTest 的异常断言补充页面名，失败时更容易定位。"""
@@ -41,7 +47,7 @@ def _all_text(elements: Any) -> list[str]:
     return [str(getattr(element, "value", "")) for element in elements]
 
 
-@pytest.mark.parametrize("script_path", [Path("app.py"), *PAGE_FILES])
+@pytest.mark.parametrize("script_path", [Path("app.py"), *LOGGED_IN_SWEEP_FILES])
 def test_every_streamlit_page_loads_without_exception(
     page_test_factory: Callable[[str | Path], AppTest],
     script_path: Path,
@@ -65,6 +71,7 @@ def test_main_app_shows_product_name_and_medical_warning(
 
 def test_profile_form_can_save_to_isolated_database(
     page_test_factory: Callable[[str | Path], AppTest],
+    logged_in_user: dict,
 ) -> None:
     """填写档案并提交，验证 UI 提示和临时数据库中的实际结果。"""
     app = page_test_factory("pages/5_我的档案.py").run()
@@ -81,7 +88,7 @@ def test_profile_form_can_save_to_isolated_database(
 
     from services.profile_service import get_profile
 
-    profile = get_profile()
+    profile = get_profile(logged_in_user["id"])
     assert profile["name"] == "UI 测试用户"
     assert profile["age"] == 30
     assert profile["gender"] == "其他/不便透露"
@@ -96,9 +103,15 @@ def test_fitness_form_uses_mock_plan_generator(
 
     calls: list[dict[str, Any]] = []
 
-    def fake_generate_plan_stream(profile: dict[str, Any], request: dict[str, Any]):
-        """模拟流式生成器,产出与真实 service 一致的事件序列。"""
-        calls.append({"profile": profile, "request": request})
+    def fake_generate_plan_stream(
+        user_id: int, profile: dict[str, Any], request: dict[str, Any]
+    ):
+        """模拟流式生成器,产出与真实 service 一致的事件序列。
+
+        签名必须跟真 service 对齐(``user_id`` 在最前),否则页面传 uid 时会
+        静默错位——这正是多用户改造最怕的失败模式。
+        """
+        calls.append({"user_id": user_id, "profile": profile, "request": request})
         yield ("step_start", "generate", 95, "AI 生成结构化健身计划")
         yield ("step_done", "generate", 95, "AI 生成结构化健身计划", 0.0)
         yield (
@@ -170,11 +183,13 @@ def test_data_deletion_requires_delete_confirmation(
 
 def test_rehab_page_renders_history_with_saved_plan(
     page_test_factory: Callable[[str | Path], AppTest],
+    logged_in_user: dict,
 ) -> None:
     """预先写入一个带 weekly_schedule 的历史康复计划,验证历史区无 expander 嵌套。"""
     from services.rehab_service import save_plan
 
     save_plan(
+        logged_in_user["id"],
         target_condition="右膝半月板修复术后",
         phase="subacute",
         plan_text="## 第 4 周方案\n每日执行低强度膝关节活动。",
@@ -204,3 +219,28 @@ def test_rehab_page_renders_history_with_saved_plan(
 
     _assert_no_exception(app, "康复计划-历史")
 
+
+def test_login_page_loads_for_anonymous_visitor(
+    anonymous_page_test_factory: Callable[[str | Path], AppTest],
+) -> None:
+    """未登录访问登录页:正常渲染,不跳转、不报错。"""
+    app = anonymous_page_test_factory("pages/0_登录.py").run()
+
+    _assert_no_exception(app, "登录页-未登录")
+    assert len(app.title) >= 1
+
+
+def test_business_page_redirects_anonymous_visitor(
+    anonymous_page_test_factory: Callable[[str | Path], AppTest],
+) -> None:
+    """未登录访问业务页:require_login 静默 switch_page 到登录页(Q14)。
+
+    AppTest 解析不到兄弟页面,所以这里断言的是"确实尝试了跳转"——
+    异常消息里点名登录页,就证明 require_login 拦住了未登录访问。
+    反过来说,如果 guard 漏了,页面会继续跑到 st.session_state["user_id"]
+    并抛 KeyError,消息里不会出现"0_登录"。
+    """
+    app = anonymous_page_test_factory("pages/1_首页.py").run()
+
+    messages = " ".join(str(exc.message) for exc in app.exception)
+    assert "0_登录" in messages, f"未登录访问首页没有触发跳转登录页: {messages}"

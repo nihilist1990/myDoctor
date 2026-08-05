@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def add_feedback(
+    user_id: int,
     rehab_plan_id: int,
     day: str,
     exercise_id: str,
@@ -33,11 +34,12 @@ def add_feedback(
         cursor = conn.execute(
             """
             INSERT INTO rehab_plan_feedback (
-                rehab_plan_id, day, exercise_id, exercise_name,
+                user_id, rehab_plan_id, day, exercise_id, exercise_name,
                 completed, pain_score, swelling, difficulty, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 rehab_plan_id,
                 day,
                 exercise_id or "",
@@ -52,21 +54,22 @@ def add_feedback(
         return int(cursor.lastrowid)
 
 
-def list_feedback(rehab_plan_id: int) -> list[dict[str, Any]]:
+def list_feedback(user_id: int, rehab_plan_id: int) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
             "SELECT * FROM rehab_plan_feedback "
-            "WHERE rehab_plan_id = ? "
+            "WHERE user_id = ? AND rehab_plan_id = ? "
             "ORDER BY day, created_at",
-            (rehab_plan_id,),
+            (user_id, rehab_plan_id),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def delete_feedback(feedback_id: int) -> None:
+def delete_feedback(user_id: int, feedback_id: int) -> None:
     with get_connection() as conn:
         conn.execute(
-            "DELETE FROM rehab_plan_feedback WHERE id = ?", (feedback_id,)
+            "DELETE FROM rehab_plan_feedback WHERE id = ? AND user_id = ?",
+            (feedback_id, user_id),
         )
 
 
@@ -118,9 +121,9 @@ def evaluate_feedback(feedback: dict[str, Any]) -> dict[str, str]:
     return {"level": "info", "message": "已记录本次反馈。"}
 
 
-def summarize_plan_feedback(rehab_plan_id: int) -> dict[str, Any]:
+def summarize_plan_feedback(user_id: int, rehab_plan_id: int) -> dict[str, Any]:
     """按计划汇总:总条数、danger/warn 数、最近一次记录。"""
-    items = list_feedback(rehab_plan_id)
+    items = list_feedback(user_id, rehab_plan_id)
     counts = {"info": 0, "warn": 0, "danger": 0}
     for it in items:
         evaluation = evaluate_feedback(it)
@@ -149,7 +152,7 @@ def _aggregate_day_level(items: list[dict[str, Any]]) -> str:
     return worst
 
 
-def analyze_plan_feedback(rehab_plan_id: int) -> dict[str, Any]:
+def analyze_plan_feedback(user_id: int, rehab_plan_id: int) -> dict[str, Any]:
     """按天聚合反馈,给出计划级别的建议。
 
     规则(保守优先):
@@ -159,7 +162,7 @@ def analyze_plan_feedback(rehab_plan_id: int) -> dict[str, Any]:
     - 最近 3 天全部 info          → recommend_action="progress"
     - 其他                        → recommend_action="continue"
     """
-    items = list_feedback(rehab_plan_id)
+    items = list_feedback(user_id, rehab_plan_id)
     if not items:
         return {
             "day_levels": [],

@@ -1,4 +1,4 @@
-"""Plan 类工具集中放这里:饮食计划、(后续)康复计划等。
+"""Plan 类工具集中放这里:饮食计划、康复计划等。
 
 设计重点
 --------
@@ -8,14 +8,21 @@
      可用于 UI 保存和历史查看
 2. 所有 plan 工具不直接写入档案,只是"产出建议",由用户主动保存。
 3. 工具返回 string(JSON),便于 LLM 处理和 UI 展示。
+
+多用户约定
+----------
+- 每个工具签名带 ``config: RunnableConfig``(参见 readonly_tools 的说明),
+  内部从 ``config.configurable.user_id`` 取当前用户 id 并传给 service。
 """
 
 from __future__ import annotations
 
 import json
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from agents.tools.readonly_tools import _uid_from_config
 from services.diet_service import generate_plan as generate_diet_plan_service
 from services.rehab_service import (
     detect_rehab_evidence,
@@ -28,7 +35,9 @@ def _to_json(value) -> str:
 
 
 @tool
-def propose_diet_focus_tool(focus_area: str = "") -> str:
+def propose_diet_focus_tool(
+    focus_area: str = "", *, config: RunnableConfig
+) -> str:
     """对话中给出**短**饮食方向建议(2-3 句 + 简要要点),不生成完整计划。
 
     使用场景:
@@ -45,7 +54,8 @@ def propose_diet_focus_tool(focus_area: str = "") -> str:
 
     返回:JSON 字符串,包含 header_summary、推荐/避免食物要点、依据。
     """
-    result = generate_diet_plan_service(user_intent=(focus_area or "").strip())
+    uid = _uid_from_config(config)
+    result = generate_diet_plan_service(uid, user_intent=(focus_area or "").strip())
     plan_json = result.get("plan_json") or {}
 
     # 短建议视图:只取 header + 几条推荐/避免 + 依据,避免对话上下文太长
@@ -69,7 +79,9 @@ def propose_diet_focus_tool(focus_area: str = "") -> str:
 
 
 @tool
-def generate_diet_plan_tool(user_intent: str = "") -> str:
+def generate_diet_plan_tool(
+    user_intent: str = "", *, config: RunnableConfig
+) -> str:
     """生成一份**完整结构化**的饮食计划。
 
     使用场景:
@@ -91,7 +103,8 @@ def generate_diet_plan_tool(user_intent: str = "") -> str:
 
     返回:JSON 字符串,完整 DietPlan 结构。
     """
-    result = generate_diet_plan_service(user_intent=(user_intent or "").strip())
+    uid = _uid_from_config(config)
+    result = generate_diet_plan_service(uid, user_intent=(user_intent or "").strip())
     plan_json = result.get("plan_json") or {}
     return _to_json({
         "header_summary": plan_json.get("header_summary", ""),
@@ -117,6 +130,8 @@ def generate_diet_plan_tool(user_intent: str = "") -> str:
 def propose_rehab_focus_tool(
     scenario_description: str = "",
     user_intent: str = "",
+    *,
+    config: RunnableConfig,
 ) -> str:
     """对话中给出**短**康复方向建议(几句话 + 关键原则 + 红色信号),不生成完整计划。
 
@@ -137,10 +152,11 @@ def propose_rehab_focus_tool(
 
     返回:JSON 字符串。
     """
+    uid = _uid_from_config(config)
     scenario_description = (scenario_description or "").strip()
     user_intent = (user_intent or "").strip()
 
-    evidence = detect_rehab_evidence(scenario_description)
+    evidence = detect_rehab_evidence(uid, scenario_description)
     if not evidence["has_evidence"]:
         return _to_json({
             "ok": False,
@@ -151,6 +167,7 @@ def propose_rehab_focus_tool(
         })
 
     result = generate_rehab_plan_service(
+        uid,
         scenario_description=scenario_description,
         user_intent=user_intent,
     )
@@ -185,6 +202,8 @@ def propose_rehab_focus_tool(
 def generate_rehab_plan_tool(
     scenario_description: str = "",
     user_intent: str = "",
+    *,
+    config: RunnableConfig,
 ) -> str:
     """生成一份**完整结构化**的康复计划。
 
@@ -210,10 +229,12 @@ def generate_rehab_plan_tool(
 
     返回:JSON 字符串。
     """
+    uid = _uid_from_config(config)
     scenario_description = (scenario_description or "").strip()
     user_intent = (user_intent or "").strip()
 
     result = generate_rehab_plan_service(
+        uid,
         scenario_description=scenario_description,
         user_intent=user_intent,
     )

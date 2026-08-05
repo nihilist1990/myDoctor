@@ -4,6 +4,15 @@
 - AI 助手对话和工具调用
 - 康复/饮食/体态/健身计划生成
 - 医疗记录 AI 解析
+
+多用户约定
+----------
+- ``log()`` / ``LogContext``:``user_id`` 可选,业务事件必须显式传值,
+  未认证事件(如 login_fail)传 None(参见 Q11 / Q17.2)。
+- ``list_logs`` / ``count_logs`` / ``get_log``:``user_id`` **必选**,
+  SQL 里 ``WHERE user_id = ?`` 过滤;NULL 的系统事件不会出现在普通用户
+  查询里(SQL 语义:``NULL = ?`` 永远是 unknown → 自动排除)。
+  想看 NULL 系统日志走 sqlite CLI(Q11)。
 """
 
 from __future__ import annotations
@@ -28,11 +37,12 @@ def log(
     status: str = "success",
     error_message: str | None = None,
     parent_id: int | None = None,
+    user_id: int | None = None,
 ) -> int:
     """写入一条操作日志。
 
     参数:
-    - log_type: agent_tool_call / plan_rehab_generate / plan_diet_generate / plan_posture_generate / plan_fitness_generate / record_summarize / agent_chat
+    - log_type: agent_tool_call / plan_rehab_generate / plan_diet_generate / plan_posture_generate / plan_fitness_generate / record_summarize / agent_chat / auth
     - source: 调用的来源页面或模块
     - summary: 一句话描述
     - input_json: 关键输入参数
@@ -41,17 +51,19 @@ def log(
     - status: success / failed / running
     - error_message: 失败原因
     - parent_id: 父日志 ID，用于串联工具调用链
+    - user_id: 事件所属用户 ID;未认证事件(如 login_fail)传 None,业务调用必须显式传值(E5)
     """
     try:
         with get_connection() as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO operation_logs
-                    (log_type, source, status, summary, input_json, output_json,
-                     duration_ms, error_message, parent_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (user_id, log_type, source, status, summary, input_json,
+                     output_json, duration_ms, error_message, parent_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    user_id,
                     log_type,
                     source,
                     status,
@@ -80,6 +92,7 @@ def log_sync(
     duration_ms: int | None = None,
     error_message: str | None = None,
     parent_id: int | None = None,
+    user_id: int | None = None,
 ) -> int:
     return log(
         log_type=log_type,
@@ -91,25 +104,32 @@ def log_sync(
         duration_ms=duration_ms,
         error_message=error_message,
         parent_id=parent_id,
+        user_id=user_id,
     )
 
 
 def list_logs(
+    user_id: int,
     limit: int = 50,
     offset: int = 0,
     log_type: str | None = None,
     source: str | None = None,
 ) -> list[dict[str, Any]]:
+    """列出属于给定用户的日志(倒序、分页)。
+
+    - ``user_id`` 必选,SQL 里 ``WHERE user_id = ?`` 过滤;
+      未认证事件的 NULL 日志不会命中普通用户查询(Q11)。
+    """
     with get_connection() as conn:
-        conditions: list[str] = []
-        params: list[Any] = []
+        conditions: list[str] = ["user_id = ?"]
+        params: list[Any] = [user_id]
         if log_type:
             conditions.append("log_type = ?")
             params.append(log_type)
         if source:
             conditions.append("source = ?")
             params.append(source)
-        where = " AND ".join(conditions) if conditions else "1=1"
+        where = " AND ".join(conditions)
         rows = conn.execute(
             f"SELECT * FROM operation_logs WHERE {where} "
             f"ORDER BY created_at DESC, id DESC "
@@ -119,28 +139,32 @@ def list_logs(
     return [row_to_dict(row) for row in rows if row]
 
 
-def get_log(log_id: int) -> dict[str, Any] | None:
+def get_log(user_id: int, log_id: int) -> dict[str, Any] | None:
+    """按 id 拿一条日志;不属于当前用户或未认证事件 → 返回 None(IDOR 防护)。"""
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM operation_logs WHERE id = ?", (log_id,)
+            "SELECT * FROM operation_logs WHERE id = ? AND user_id = ?",
+            (log_id, user_id),
         ).fetchone()
     return row_to_dict(row)
 
 
 def count_logs(
+    user_id: int,
     log_type: str | None = None,
     source: str | None = None,
 ) -> int:
+    """统计属于给定用户的日志条数(同 list_logs 的过滤规则)。"""
     with get_connection() as conn:
-        conditions: list[str] = []
-        params: list[Any] = []
+        conditions: list[str] = ["user_id = ?"]
+        params: list[Any] = [user_id]
         if log_type:
             conditions.append("log_type = ?")
             params.append(log_type)
         if source:
             conditions.append("source = ?")
             params.append(source)
-        where = " AND ".join(conditions) if conditions else "1=1"
+        where = " AND ".join(conditions)
         row = conn.execute(
             f"SELECT COUNT(*) AS cnt FROM operation_logs WHERE {where}", params
         ).fetchone()
@@ -178,12 +202,14 @@ class LogContext:
         summary: str,
         input_json: Any = None,
         parent_id: int | None = None,
+        user_id: int | None = None,
     ):
         self.log_type = log_type
         self.source = source
         self.summary = summary
         self.input_json = input_json
         self.parent_id = parent_id
+        self.user_id = user_id
         self.log_id: int | None = None
         self._start: float | None = None
         self._output: Any = None
@@ -203,6 +229,8 @@ class LogContext:
             status="running",
             summary=self.summary,
             input_json=self.input_json,
+            parent_id=self.parent_id,
+            user_id=self.user_id,
         )
         return self
 

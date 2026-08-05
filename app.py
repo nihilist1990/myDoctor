@@ -1,7 +1,9 @@
 import streamlit as st
 
 from agents.prompts import MEDICAL_SAFETY_DISCLAIMER
+from services import auth_service
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 st.set_page_config(
     page_title="MyDoctor AI",
@@ -11,6 +13,11 @@ st.set_page_config(
 )
 
 init_db()
+
+# 首页保持开放访问(未登录也能看到欢迎语),已登录则渲染 sidebar 用户信息。
+# 具体业务页各自在顶部 require_login()(PR#6 补齐)。
+if auth_service.current_user() is not None:
+    render_sidebar_user()
 
 st.title("🩺 MyDoctor AI")
 st.subheader("个人健康记录与健身计划助手")

@@ -22,15 +22,18 @@ from storage.db import get_connection, row_to_dict
 logger = logging.getLogger(__name__)
 
 
-def list_plans() -> list[dict[str, Any]]:
+def list_plans(user_id: int) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM fitness_plans ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM fitness_plans WHERE user_id = ? "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id,),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
 def save_plan(
+    user_id: int,
     goal: str,
     plan_text: str,
     safety_notes: str,
@@ -39,10 +42,11 @@ def save_plan(
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO fitness_plans (goal, plan_text, safety_notes, plan_json)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO fitness_plans (user_id, goal, plan_text, safety_notes, plan_json)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 goal,
                 plan_text,
                 safety_notes,
@@ -50,6 +54,23 @@ def save_plan(
             ),
         )
         return int(cursor.lastrowid)
+
+
+def delete_plan(user_id: int, plan_id: int) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "DELETE FROM fitness_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        )
+
+
+def get_plan(user_id: int, plan_id: int) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM fitness_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        ).fetchone()
+    return row_to_dict(row)
 
 
 def _render_plan_to_markdown(plan: dict[str, Any]) -> str:
@@ -123,7 +144,9 @@ def _step(key: str) -> tuple[str, int, str]:
     return key, 0, key
 
 
-def generate_plan(profile: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+def generate_plan(
+    user_id: int, profile: dict[str, Any], options: dict[str, Any]
+) -> dict[str, Any]:
     """生成健身计划(同步版,内部走 generate_plan_stream)。
 
     返回 dict:
@@ -135,13 +158,15 @@ def generate_plan(profile: dict[str, Any], options: dict[str, Any]) -> dict[str,
     UI 需要进度条时,直接迭代 generate_plan_stream()。
     """
     final: dict[str, Any] | None = None
-    for event in generate_plan_stream(profile, options):
+    for event in generate_plan_stream(user_id, profile, options):
         if event[0] == "done":
             final = event[1]
     return final or _local_placeholder_plan(profile, options)
 
 
-def generate_plan_stream(profile: dict[str, Any], options: dict[str, Any]):
+def generate_plan_stream(
+    user_id: int, profile: dict[str, Any], options: dict[str, Any]
+):
     """流式生成健身计划,yield 进度事件。
 
     事件类型与 rehab / diet / posture 一致:
@@ -161,6 +186,7 @@ def generate_plan_stream(profile: dict[str, Any], options: dict[str, Any]):
             "goal": goal,
             "weekly_available_days": options.get("weekly_available_days"),
         },
+        user_id=user_id,
     )
     log_ctx.__enter__()
     _log_ctx_exited = False

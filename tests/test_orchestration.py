@@ -12,19 +12,19 @@ class TestContextEnrichment:
 
     def test_enrich_context_returns_all_domains(self):
         """enrich_context 返回所有领域"""
-        context = enrich_context()
+        context = enrich_context(0)
         for domain in ("rehab", "diet", "fitness", "posture"):
             assert domain in context, f"缺少 {domain} 领域"
         assert "summary" in context
 
     def test_enrich_context_has_summary(self):
         """enrich_context 返回的 summary 非空"""
-        context = enrich_context()
+        context = enrich_context(0)
         assert isinstance(context["summary"], str)
 
     def test_enrich_context_with_single_domain(self):
         """指定 target_domains 时只返回指定领域"""
-        context = enrich_context(target_domains=["rehab"])
+        context = enrich_context(0, target_domains=["rehab"])
         assert "rehab" in context
         assert "diet" not in context
         assert "fitness" not in context

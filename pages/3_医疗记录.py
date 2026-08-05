@@ -12,6 +12,7 @@ import json
 import streamlit as st
 
 from config.settings import is_embedding_available
+from services import auth_service
 from services.record_service import (
     create_record,
     delete_record,
@@ -20,8 +21,13 @@ from services.record_service import (
     list_records,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 RISK_BADGES = {
     "high": "🔴 高风险",
@@ -51,8 +57,8 @@ with st.expander("🔍 向量索引(用于 AI 语义检索)"):
             with st.spinner("正在重建索引,这可能需要 10-60 秒..."):
                 from agents.retrieval.medical_record_indexer import reindex_all
 
-                all_records = list_records()
-                stats = reindex_all(all_records)
+                all_records = list_records(user_id)
+                stats = reindex_all(user_id, all_records)
             st.success(
                 f"重建完成:已索引 {stats['records_indexed']} 条记录,"
                 f"共 {stats['chunks_total']} 个片段(跳过 {stats['records_skipped']} 条空记录)。"
@@ -67,7 +73,7 @@ with record_tab:
         "筛选记录类型",
         ["全部", "体检报告", "就诊记录", "检查报告", "用药记录", "症状记录", "其他"],
     )
-    records = list_records(record_type)
+    records = list_records(user_id, record_type)
 
     if not records:
         st.info("暂无记录。你可以切换到“新增记录”添加第一条医疗记录。")
@@ -84,7 +90,7 @@ with record_tab:
                 if record.get("urgent_warning"):
                     st.error("❗ 该记录存在紧急信号,请立即就医。")
                 if st.button("删除", key=f"delete_{record['id']}"):
-                    delete_record(record["id"])
+                    delete_record(user_id, record["id"])
                     st.rerun()
 
 
@@ -111,9 +117,10 @@ with create_tab:
         else:
             with st.spinner("AI 正在结构化解析记录..."):
                 summary = draft_summary(
-                    original_text, record_type=record_type, title=title.strip()
+                    user_id, original_text, record_type=record_type, title=title.strip()
                 )
             record_id = create_record(
+                user_id,
                 {
                     "record_type": record_type,
                     "title": title.strip(),
@@ -133,13 +140,13 @@ with create_tab:
 
 
 with detail_tab:
-    records = list_records()
+    records = list_records(user_id)
     if not records:
         st.info("暂无记录可查看。")
     else:
         record_options = {f"#{r['id']} {r['title']}": r["id"] for r in records}
         selected_label = st.selectbox("选择记录", list(record_options.keys()))
-        selected = get_record(record_options[selected_label])
+        selected = get_record(user_id, record_options[selected_label])
 
         if selected:
             badge = RISK_BADGES.get(selected.get("risk_level"), "")

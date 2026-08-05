@@ -1,15 +1,21 @@
 import streamlit as st
 
+from services import auth_service
 from services.fitness_service import generate_plan_stream, list_plans, save_plan
 from services.profile_service import get_profile
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🏃 健身计划")
 st.caption("根据健康档案、运动目标和限制生成安全优先的训练计划。")
 
-profile = get_profile()
+profile = get_profile(user_id)
 
 plan_tab, history_tab = st.tabs(["生成计划", "历史计划"])
 
@@ -42,6 +48,7 @@ with plan_tab:
 
         draft = render_plan_progress(
             generate_plan_stream(
+                user_id,
                 profile,
                 {
                     "goal": goal,
@@ -68,6 +75,7 @@ with plan_tab:
 
         if st.button("保存该计划"):
             plan_id = save_plan(
+                user_id,
                 draft["goal"],
                 draft["plan_text"],
                 draft.get("safety_notes") or "",
@@ -76,7 +84,7 @@ with plan_tab:
             st.success(f"已保存健身计划 #{plan_id}")
 
 with history_tab:
-    plans = list_plans()
+    plans = list_plans(user_id)
     if not plans:
         st.info("暂无历史计划。")
     else:

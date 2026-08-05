@@ -10,6 +10,7 @@
 
 import streamlit as st
 
+from services import auth_service
 from services.data_management_service import (
     clear_all_user_data,
     clear_medical_records,
@@ -20,8 +21,13 @@ from services.data_management_service import (
     get_data_overview,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🧹 数据管理")
 st.caption("导出或删除本地保存的个人健康数据。")
@@ -35,7 +41,7 @@ st.warning(
 # 数据概览
 # ============================================================
 
-overview = get_data_overview()
+overview = get_data_overview(user_id)
 
 st.markdown("### 📊 数据概览")
 col1, col2, col3 = st.columns(3)
@@ -58,7 +64,7 @@ st.divider()
 st.markdown("### 📤 导出数据")
 st.caption("导出内容包括:健康档案、医疗记录、健身/饮食/康复计划、AI 提议历史。")
 
-export_bytes = export_as_json_bytes()
+export_bytes = export_as_json_bytes(user_id)
 st.download_button(
     label="⬇️ 下载 JSON 导出文件",
     data=export_bytes,
@@ -90,7 +96,7 @@ with st.expander("删除健康档案"):
     st.write("清空 user_profiles 中的所有个人档案字段,但保留空档案行。")
     if _confirm_box("删除健康档案", "confirm_clear_profile"):
         if st.button("确认删除健康档案", key="btn_clear_profile"):
-            clear_profile()
+            clear_profile(user_id)
             st.success("健康档案已清空。")
             st.rerun()
 
@@ -99,7 +105,7 @@ with st.expander("删除所有医疗记录"):
     st.info("公共知识库索引不会被删除。")
     if _confirm_box("删除所有医疗记录", "confirm_clear_records"):
         if st.button("确认删除医疗记录", key="btn_clear_records"):
-            clear_medical_records()
+            clear_medical_records(user_id)
             st.success("医疗记录及其向量索引已清空。")
             st.rerun()
 
@@ -107,7 +113,7 @@ with st.expander("删除所有计划"):
     st.write("删除健身计划、饮食计划和康复计划。")
     if _confirm_box("删除所有计划", "confirm_clear_plans"):
         if st.button("确认删除所有计划", key="btn_clear_plans"):
-            clear_plans()
+            clear_plans(user_id)
             st.success("所有计划已删除。")
             st.rerun()
 
@@ -115,7 +121,7 @@ with st.expander("删除 AI 提议历史"):
     st.write("删除 pending_proposals 表中的所有 AI 提议历史。")
     if _confirm_box("删除 AI 提议历史", "confirm_clear_proposals"):
         if st.button("确认删除 AI 提议历史", key="btn_clear_proposals"):
-            clear_proposals()
+            clear_proposals(user_id)
             st.success("AI 提议历史已删除。")
             st.rerun()
 
@@ -126,6 +132,6 @@ with st.expander("⚠️ 清空全部用户数据"):
     st.info("公共知识库索引不会被删除。")
     if _confirm_box("清空全部用户数据", "confirm_clear_all"):
         if st.button("永久清空全部用户数据", key="btn_clear_all", type="primary"):
-            clear_all_user_data()
+            clear_all_user_data(user_id)
             st.success("全部用户数据已清空。")
             st.rerun()

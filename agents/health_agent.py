@@ -23,8 +23,8 @@ from services.profile_service import get_profile
 logger = logging.getLogger(__name__)
 
 
-def _placeholder_reply(user_message: str) -> dict[str, Any]:
-    profile = get_profile()
+def _placeholder_reply(user_id: int, user_message: str) -> dict[str, Any]:
+    profile = get_profile(user_id)
     name = profile.get("name") or "用户"
     text = (
         f"{name},我已经收到你的问题: {user_message}\n\n"
@@ -47,13 +47,16 @@ def _safe_fallback_reply(error: Exception) -> dict[str, Any]:
     }
 
 
-def answer(user_message: str, thread_id: str | None = None) -> dict[str, Any]:
+def answer(
+    user_message: str, thread_id: str | None = None, user_id: int | None = None
+) -> dict[str, Any]:
     """对外暴露的对话入口(非流式)。
 
     参数:
     - user_message: 用户输入
     - thread_id: 会话标识。同一个 thread_id 的多次调用会共享对话记忆。
                   传 None 时,Agent 不会有记忆(每次都是全新会话)。
+    - user_id: 当前登录用户;透传给底层 Agent/工具(通过 RunnableConfig.configurable, E7)。
 
     返回 dict,字段:
     - final_answer: str
@@ -62,8 +65,11 @@ def answer(user_message: str, thread_id: str | None = None) -> dict[str, Any]:
     - thread_id: str | None
     - intent: dict | None    # 仅 conductor 模式有
     """
+    if user_id is None:
+        raise TypeError("answer() 需要 user_id;请从 session_state 传入")
+
     if not is_llm_available():
-        return _placeholder_reply(user_message)
+        return _placeholder_reply(user_id, user_message)
 
     effective_thread = thread_id or "default-thread"
     agent_mode = get_agent_mode()
@@ -73,13 +79,13 @@ def answer(user_message: str, thread_id: str | None = None) -> dict[str, Any]:
         if agent_mode == "conductor":
             from agents.health_agent_conductor import run_conductor
 
-            result = run_conductor(user_message, thread_id=effective_thread)
+            result = run_conductor(user_message, thread_id=effective_thread, user_id=user_id)
             result["mode"] = "conductor"
             return result
         else:
             from agents.health_agent_react import run_agent
 
-            result = run_agent(user_message, thread_id=effective_thread)
+            result = run_agent(user_message, thread_id=effective_thread, user_id=user_id)
             result["mode"] = "agent"
             return result
     except Exception as exc:  # noqa: BLE001
@@ -90,8 +96,8 @@ def answer(user_message: str, thread_id: str | None = None) -> dict[str, Any]:
         from agents.chains.chat_chain import run_chat
         from services.record_service import list_records
 
-        profile = get_profile()
-        record_count = len(list_records())
+        profile = get_profile(user_id)
+        record_count = len(list_records(user_id))
         text = run_chat(profile, record_count, user_message)
         return {
             "final_answer": text,
@@ -104,15 +110,19 @@ def answer(user_message: str, thread_id: str | None = None) -> dict[str, Any]:
 
 
 # 兼容旧接口名:页面层只取 final_answer 字段使用。
-def answer_with_placeholder(user_message: str) -> str:
-    return answer(user_message).get("final_answer", "")
+def answer_with_placeholder(user_id: int, user_message: str) -> str:
+    return answer(user_message, user_id=user_id).get("final_answer", "")
 
 
 # ============================================================
 # 流式入口
 # ============================================================
 
-def answer_stream(user_message: str, thread_id: str | None = None):
+def answer_stream(
+    user_message: str,
+    thread_id: str | None = None,
+    user_id: int | None = None,
+):
     """流式对话入口,产出 (event_type, payload) 二元组。
 
     事件类型:
@@ -127,8 +137,11 @@ def answer_stream(user_message: str, thread_id: str | None = None):
     - LLM 不可用 → 一次性 yield 占位回复的 token + done
     - Agent stream 异常 → 退回 answer()(非流式),把结果一次性 yield 出去
     """
+    if user_id is None:
+        raise TypeError("answer_stream() 需要 user_id;请从 session_state 传入")
+
     if not is_llm_available():
-        placeholder = _placeholder_reply(user_message)
+        placeholder = _placeholder_reply(user_id, user_message)
         text = placeholder.get("final_answer", "")
         if text:
             yield ("token", text)
@@ -151,7 +164,9 @@ def answer_stream(user_message: str, thread_id: str | None = None):
             mode_name = "agent"
 
         done_payload: dict[str, Any] | None = None
-        for event_type, payload in stream_fn(user_message, thread_id=effective_thread):
+        for event_type, payload in stream_fn(
+            user_message, thread_id=effective_thread, user_id=user_id
+        ):
             if event_type == "intent":
                 yield ("intent", payload)
             elif event_type == "token":
@@ -175,7 +190,7 @@ def answer_stream(user_message: str, thread_id: str | None = None):
 
     # 退回非流式 answer(它内部还有更深一层 fallback 到 chat chain)
     try:
-        fallback = answer(user_message, thread_id=thread_id)
+        fallback = answer(user_message, thread_id=thread_id, user_id=user_id)
         text = fallback.get("final_answer", "")
         if text:
             yield ("token", text)

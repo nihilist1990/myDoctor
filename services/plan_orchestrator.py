@@ -66,11 +66,12 @@ def _build_findings_summary(all_findings: dict[str, dict]) -> dict[str, str]:
 
 
 def _plan_stream(
+    user_id: int,
     scenario_description: str,
     user_intent: str,
     selected_domains: list[str],
 ):
-    """流式执行多计划编排，yield 进度事件。
+    """流式执行多计划编排,yield 进度事件。
 
     事件类型:
     - ("step_start", key, pct, message)
@@ -82,7 +83,7 @@ def _plan_stream(
     """
     yield ("step_start", "enrich", 5, "收集跨领域线索...")
     t0 = time.perf_counter()
-    extra_context = enrich_context(target_domains=selected_domains)
+    extra_context = enrich_context(user_id, target_domains=selected_domains)
     yield ("step_done", "enrich", 10, "跨领域线索收集完成", time.perf_counter() - t0)
 
     context_text = format_extra_context_for_prompt(extra_context)
@@ -107,6 +108,7 @@ def _plan_stream(
 
         try:
             result = _run_domain_agent(
+                user_id=user_id,
                 domain=domain,
                 scenario_description=scenario_description,
                 user_intent=user_intent,
@@ -137,6 +139,7 @@ def _plan_stream(
 
 
 def _run_domain_agent(
+    user_id: int,
     domain: str,
     scenario_description: str,
     user_intent: str,
@@ -144,7 +147,7 @@ def _run_domain_agent(
 ) -> dict[str, Any]:
     """调用对应领域的 Service 生成计划。
 
-    如果生成失败，返回 {"ok": False, "reason": ...}，不影响其他领域。
+    如果生成失败,返回 {"ok": False, "reason": ...},不影响其他领域。
     """
     from services.rehab_service import generate_plan as generate_rehab
     from services.diet_service import generate_plan as generate_diet
@@ -157,11 +160,12 @@ def _run_domain_agent(
 
     if domain == "rehab":
         return generate_rehab(
+            user_id,
             scenario_description=scenario_description,
             user_intent=full_intent,
         )
     if domain == "diet":
-        result = generate_diet(user_intent=full_intent)
+        result = generate_diet(user_id, user_intent=full_intent)
         # 兼容 diet 返回格式
         return {
             "ok": True,
@@ -171,12 +175,12 @@ def _run_domain_agent(
         }
     if domain == "fitness":
         from services.profile_service import get_profile
-        profile = get_profile()
+        profile = get_profile(user_id)
         options = {
             "goal": user_intent or profile.get("fitness_goal", ""),
             "injuries": profile.get("injuries", ""),
         }
-        result = generate_fitness(profile, options)
+        result = generate_fitness(user_id, profile, options)
         return {
             "ok": True,
             "plan_text": result.get("plan_text", ""),
@@ -190,7 +194,7 @@ def _run_domain_agent(
             cond = conditions[0]["condition"]
         else:
             cond = "forward_head_posture"
-        result = generate_posture(condition=cond, user_intent=full_intent)
+        result = generate_posture(user_id, condition=cond, user_intent=full_intent)
         return {
             "ok": result.get("ok", False),
             "plan_text": result.get("plan_text", ""),
@@ -284,16 +288,18 @@ def _build_cross_links(
 
 
 def generate_plan_stream(
+    user_id: int,
     scenario_description: str = "",
     user_intent: str = "",
     selected_domains: list[str] | None = None,
 ):
     """对外暴露的流式编排入口。
 
-    事件类型和 generate_plan_stream 一致，便于 UI 统一消费。
+    事件类型和 generate_plan_stream 一致,便于 UI 统一消费。
     """
     selected_domains = selected_domains or ["diet"]
     yield from _plan_stream(
+        user_id=user_id,
         scenario_description=scenario_description,
         user_intent=user_intent,
         selected_domains=selected_domains,
@@ -301,6 +307,7 @@ def generate_plan_stream(
 
 
 def generate_plan(
+    user_id: int,
     scenario_description: str = "",
     user_intent: str = "",
     selected_domains: list[str] | None = None,
@@ -308,6 +315,7 @@ def generate_plan(
     """同步版。"""
     final: dict[str, Any] | None = None
     for event in generate_plan_stream(
+        user_id,
         scenario_description=scenario_description,
         user_intent=user_intent,
         selected_domains=selected_domains,

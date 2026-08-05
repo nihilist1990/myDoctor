@@ -11,6 +11,7 @@
 
 import streamlit as st
 
+from services import auth_service
 from services.proposal_service import (
     accept_proposal,
     count_proposals_by_status,
@@ -20,14 +21,19 @@ from services.proposal_service import (
     restore_proposal,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("📋 AI 提议历史")
 st.caption("AI 在对话中提议过的所有档案更新,以及它们当前的处理状态。")
 
 # 顶部统计概览
-counts = count_proposals_by_status()
+counts = count_proposals_by_status(user_id)
 col1, col2, col3, col4 = st.columns(4)
 with col1:
     st.metric("⏳ 待确认", counts["pending"])
@@ -94,7 +100,7 @@ def _render_proposal_card(proposal: dict, key_prefix: str) -> None:
                     key=f"{key_prefix}_accept_{proposal_id}",
                     type="primary",
                 ):
-                    result = accept_proposal(proposal_id, mode=mode_key)
+                    result = accept_proposal(user_id, proposal_id, mode=mode_key)
                     if result.get("ok"):
                         st.success(f"已保存到档案。当前值: {result['final_value']}")
                         st.rerun()
@@ -102,7 +108,7 @@ def _render_proposal_card(proposal: dict, key_prefix: str) -> None:
                         st.error(result.get("error", "保存失败"))
             with btn_reject:
                 if st.button("🗑️ 忽略", key=f"{key_prefix}_reject_{proposal_id}"):
-                    reject_proposal(proposal_id)
+                    reject_proposal(user_id, proposal_id)
                     st.rerun()
         else:
             # accepted / rejected 都可以"还原"为 pending
@@ -112,7 +118,7 @@ def _render_proposal_card(proposal: dict, key_prefix: str) -> None:
                     "↩️ 还原为待确认",
                     key=f"{key_prefix}_restore_{proposal_id}",
                 ):
-                    result = restore_proposal(proposal_id)
+                    result = restore_proposal(user_id, proposal_id)
                     if result.get("ok"):
                         from_status = STATUS_BADGES.get(
                             result.get("from_status", ""),
@@ -130,7 +136,7 @@ def _render_proposal_card(proposal: dict, key_prefix: str) -> None:
 
 
 def _render_list(status: str | None, key_prefix: str) -> None:
-    proposals = list_proposals_by_status(status)
+    proposals = list_proposals_by_status(user_id, status)
     if not proposals:
         if status is None:
             st.info("尚无任何 AI 提议。在 AI 助手页面对话时,AI 可能会主动建议保存信息。")

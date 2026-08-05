@@ -11,6 +11,7 @@
 
 import streamlit as st
 
+from services import auth_service
 from services.posture_service import (
     LEVEL_LABELS,
     delete_plan,
@@ -20,8 +21,13 @@ from services.posture_service import (
     save_plan,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🧘 体态调整")
 st.caption("针对头前引、含胸驼背等常见姿态问题的日常改善方案。")
@@ -35,6 +41,7 @@ st.warning(
 # 顶部:目标 + 强度选择
 # ============================================================
 
+# 公共体态知识库,不需要 user_id(Q16.1):所有用户共享同一份 protocol_library
 conditions = list_available_conditions()
 if not conditions:
     st.info("体态知识库尚未初始化,请先构建 protocol_library.json。")
@@ -84,6 +91,7 @@ with generate_tab:
 
         result = render_plan_progress(
             generate_plan_stream(
+                user_id,
                 condition=chosen_condition,
                 training_level=chosen_level,
                 user_intent=user_intent,
@@ -139,6 +147,7 @@ with generate_tab:
 
             if st.button("💾 保存该方案"):
                 plan_id = save_plan(
+                    user_id,
                     target_condition=result.get("target_condition", chosen_label),
                     training_level=result.get("training_level", chosen_level),
                     plan_text=result["plan_text"],
@@ -149,7 +158,7 @@ with generate_tab:
 
 
 with history_tab:
-    plans = list_plans()
+    plans = list_plans(user_id)
     if not plans:
         st.info("暂无历史体态方案。")
     else:
@@ -164,7 +173,7 @@ with history_tab:
                 if plan.get("safety_notes"):
                     st.warning(plan["safety_notes"])
                 if st.button("🗑️ 删除", key=f"delete_posture_{plan['id']}"):
-                    delete_plan(plan["id"])
+                    delete_plan(user_id, plan["id"])
                     st.rerun()
 
 # ============================================================

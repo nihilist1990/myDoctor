@@ -9,6 +9,14 @@
 4. 应用提议时支持两种合并策略:append(追加)和 overwrite(覆盖)。
    AI 默认走 append,UI 上用户可显式选 overwrite。
 
+多用户约定
+----------
+- 每个函数首参 ``user_id: int``。
+- 所有 SQL 带 ``AND user_id = ?``。
+- IDOR:``get_proposal`` / ``accept_proposal`` / ``reject_proposal`` /
+  ``restore_proposal`` 遇到"不存在或跨用户"时返回相同 error
+  ``"提议 #X 不存在或无权访问"``,不泄漏是哪种情况(Q12)。
+
 Java 开发者注意
 ---------------
 - 这层等价于 Java 里的"业务校验 + 审计" Service,
@@ -76,12 +84,17 @@ def is_field_allowed(field: str) -> bool:
     return field in ALLOWED_PROFILE_FIELDS
 
 
+def _not_found_error(proposal_id: int) -> dict[str, Any]:
+    """IDOR-safe 错误:不区分"不存在"和"跨用户"。"""
+    return {"ok": False, "error": f"提议 #{proposal_id} 不存在或无权访问"}
+
+
 # ============================================================
 # 提议的创建、查询
 # ============================================================
 
 def create_profile_proposal(
-    field: str, proposed_value: str, reason: str = ""
+    user_id: int, field: str, proposed_value: str, reason: str = ""
 ) -> dict[str, Any]:
     """创建一条档案更新提议。
 
@@ -101,17 +114,18 @@ def create_profile_proposal(
             "error": f"字段 '{field}' 不存在于档案 schema 中。",
         }
 
-    profile = get_profile()
+    profile = get_profile(user_id)
     current_value = profile.get(field) or ""
 
     with get_connection() as conn:
         cursor = conn.execute(
             """
             INSERT INTO pending_proposals (
-                proposal_type, target_field, current_value, proposed_value, reason, status
-            ) VALUES ('profile_update', ?, ?, ?, ?, 'pending')
+                user_id, proposal_type, target_field, current_value,
+                proposed_value, reason, status
+            ) VALUES (?, 'profile_update', ?, ?, ?, ?, 'pending')
             """,
-            (field, current_value, proposed_value, reason),
+            (user_id, field, current_value, proposed_value, reason),
         )
         proposal_id = int(cursor.lastrowid)
 
@@ -130,17 +144,21 @@ def create_profile_proposal(
     }
 
 
-def list_pending_proposals() -> list[dict[str, Any]]:
+def list_pending_proposals(user_id: int) -> list[dict[str, Any]]:
     """列出所有 status=pending 的提议(用于 UI 渲染)。"""
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM pending_proposals WHERE status='pending' "
-            "ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM pending_proposals "
+            "WHERE user_id = ? AND status='pending' "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id,),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def list_proposals_by_status(status: str | None = None) -> list[dict[str, Any]]:
+def list_proposals_by_status(
+    user_id: int, status: str | None = None
+) -> list[dict[str, Any]]:
     """列出指定状态的提议;status=None 返回全部。
 
     支持的 status 值:'pending' / 'accepted' / 'rejected' / None(全部)。
@@ -148,23 +166,27 @@ def list_proposals_by_status(status: str | None = None) -> list[dict[str, Any]]:
     with get_connection() as conn:
         if status:
             rows = conn.execute(
-                "SELECT * FROM pending_proposals WHERE status = ? "
+                "SELECT * FROM pending_proposals "
+                "WHERE user_id = ? AND status = ? "
                 "ORDER BY created_at DESC, id DESC",
-                (status,),
+                (user_id, status),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM pending_proposals "
-                "ORDER BY created_at DESC, id DESC"
+                "SELECT * FROM pending_proposals WHERE user_id = ? "
+                "ORDER BY created_at DESC, id DESC",
+                (user_id,),
             ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def count_proposals_by_status() -> dict[str, int]:
+def count_proposals_by_status(user_id: int) -> dict[str, int]:
     """各状态计数,用于审计页顶部展示。"""
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT status, COUNT(*) AS cnt FROM pending_proposals GROUP BY status"
+            "SELECT status, COUNT(*) AS cnt FROM pending_proposals "
+            "WHERE user_id = ? GROUP BY status",
+            (user_id,),
         ).fetchall()
     counts = {row["status"]: int(row["cnt"]) for row in rows if row}
     # 保证三种状态都有 key,UI 拿不到时不用判断 None
@@ -173,10 +195,11 @@ def count_proposals_by_status() -> dict[str, int]:
     return counts
 
 
-def get_proposal(proposal_id: int) -> dict[str, Any] | None:
+def get_proposal(user_id: int, proposal_id: int) -> dict[str, Any] | None:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM pending_proposals WHERE id = ?", (proposal_id,)
+            "SELECT * FROM pending_proposals WHERE id = ? AND user_id = ?",
+            (proposal_id, user_id),
         ).fetchone()
     return row_to_dict(row)
 
@@ -201,16 +224,18 @@ def _merge_value(current: str | None, proposed: str, mode: str) -> str:
     return f"{current}; {proposed}"
 
 
-def accept_proposal(proposal_id: int, mode: str = "append") -> dict[str, Any]:
+def accept_proposal(
+    user_id: int, proposal_id: int, mode: str = "append"
+) -> dict[str, Any]:
     """接受提议:把提议值写入档案,并把 proposal 标记为 accepted。
 
     mode:
     - "append":追加到现有值后面(默认,适合 allergies/injuries 等列表型字段)
     - "overwrite":直接覆盖
     """
-    proposal = get_proposal(proposal_id)
+    proposal = get_proposal(user_id, proposal_id)
     if not proposal:
-        return {"ok": False, "error": f"提议 #{proposal_id} 不存在"}
+        return _not_found_error(proposal_id)
     if proposal["status"] != "pending":
         return {"ok": False, "error": f"提议 #{proposal_id} 已被处理(状态: {proposal['status']})"}
 
@@ -218,20 +243,20 @@ def accept_proposal(proposal_id: int, mode: str = "append") -> dict[str, Any]:
     if not is_field_allowed(field):
         return {"ok": False, "error": f"字段 '{field}' 不在白名单(可能配置变更)"}
 
-    profile = get_profile()
+    profile = get_profile(user_id)
     final_value = _merge_value(profile.get(field), proposal["proposed_value"], mode)
-    save_profile({field: final_value})
+    save_profile(user_id, {field: final_value})
 
     with get_connection() as conn:
         conn.execute(
             "UPDATE pending_proposals SET status='accepted', resolved_at=CURRENT_TIMESTAMP "
-            "WHERE id = ?",
-            (proposal_id,),
+            "WHERE id = ? AND user_id = ?",
+            (proposal_id, user_id),
         )
 
     logger.info(
-        "proposal %d accepted: field=%s mode=%s final_value=%s",
-        proposal_id, field, mode, final_value,
+        "proposal %d accepted (user=%d): field=%s mode=%s final_value=%s",
+        proposal_id, user_id, field, mode, final_value,
     )
     return {
         "ok": True,
@@ -242,24 +267,24 @@ def accept_proposal(proposal_id: int, mode: str = "append") -> dict[str, Any]:
     }
 
 
-def reject_proposal(proposal_id: int) -> dict[str, Any]:
-    proposal = get_proposal(proposal_id)
+def reject_proposal(user_id: int, proposal_id: int) -> dict[str, Any]:
+    proposal = get_proposal(user_id, proposal_id)
     if not proposal:
-        return {"ok": False, "error": f"提议 #{proposal_id} 不存在"}
+        return _not_found_error(proposal_id)
     if proposal["status"] != "pending":
         return {"ok": False, "error": f"提议 #{proposal_id} 已被处理"}
 
     with get_connection() as conn:
         conn.execute(
             "UPDATE pending_proposals SET status='rejected', resolved_at=CURRENT_TIMESTAMP "
-            "WHERE id = ?",
-            (proposal_id,),
+            "WHERE id = ? AND user_id = ?",
+            (proposal_id, user_id),
         )
-    logger.info("proposal %d rejected", proposal_id)
+    logger.info("proposal %d rejected (user=%d)", proposal_id, user_id)
     return {"ok": True, "proposal_id": proposal_id}
 
 
-def restore_proposal(proposal_id: int) -> dict[str, Any]:
+def restore_proposal(user_id: int, proposal_id: int) -> dict[str, Any]:
     """把已处理的提议(accepted/rejected)还原为 pending,重新出现在确认卡片中。
 
     使用场景
@@ -271,19 +296,20 @@ def restore_proposal(proposal_id: int) -> dict[str, Any]:
     注意:对 accepted 提议,这里只是把 proposal 状态改回 pending,
     **不会自动撤销当时已写入档案的值**。如果要撤销,用户应去档案页手动修改。
     """
-    proposal = get_proposal(proposal_id)
+    proposal = get_proposal(user_id, proposal_id)
     if not proposal:
-        return {"ok": False, "error": f"提议 #{proposal_id} 不存在"}
+        return _not_found_error(proposal_id)
     if proposal["status"] == "pending":
         return {"ok": False, "error": "提议已是 pending,无需还原"}
 
     with get_connection() as conn:
         conn.execute(
             "UPDATE pending_proposals SET status='pending', resolved_at=NULL "
-            "WHERE id = ?",
-            (proposal_id,),
+            "WHERE id = ? AND user_id = ?",
+            (proposal_id, user_id),
         )
     logger.info(
-        "proposal %d restored from %s to pending", proposal_id, proposal["status"]
+        "proposal %d restored from %s to pending (user=%d)",
+        proposal_id, proposal["status"], user_id,
     )
     return {"ok": True, "proposal_id": proposal_id, "from_status": proposal["status"]}

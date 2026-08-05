@@ -245,12 +245,13 @@ def _trim_history_if_needed(thread_id: str) -> None:
         agent.update_state(config, {"messages": to_remove})
 
 
-def run_agent(user_message: str, thread_id: str) -> dict[str, Any]:
+def run_agent(user_message: str, thread_id: str, user_id: int) -> dict[str, Any]:
     """执行一次带记忆的 Agent 对话。
 
     参数:
     - user_message: 用户输入
     - thread_id: 会话标识,同一个 thread_id 的多次调用会共享 message 历史
+    - user_id: 当前用户,通过 ``config.configurable.user_id`` 透传给所有工具(E7)
 
     返回:
     {
@@ -266,7 +267,7 @@ def run_agent(user_message: str, thread_id: str) -> dict[str, Any]:
     _trim_history_if_needed(thread_id)
 
     config = {
-        "configurable": {"thread_id": thread_id},
+        "configurable": {"thread_id": thread_id, "user_id": user_id},
         # 工具型对话经常需要 AI -> tool -> AI -> tool -> AI -> final。
         # 饮食问题可能先查知识库、再查档案、再查 1-2 个食物营养,
         # 8 步容易不够,提高到 20 让它有机会生成最终回答。
@@ -376,8 +377,13 @@ def _extract_chunk_text(chunk: Any) -> str:
     return ""
 
 
-def run_agent_stream(user_message: str, thread_id: str):
+def run_agent_stream(user_message: str, thread_id: str, user_id: int):
     """流式版本的 Agent 调用。
+
+    参数:
+    - user_message: 用户输入
+    - thread_id: 会话标识
+    - user_id: 当前用户,透传给所有工具(config.configurable.user_id, E7)
 
     返回一个 generator,产出二元组 (event_type, payload):
 
@@ -395,7 +401,7 @@ def run_agent_stream(user_message: str, thread_id: str):
     _trim_history_if_needed(thread_id)
 
     config = {
-        "configurable": {"thread_id": thread_id},
+        "configurable": {"thread_id": thread_id, "user_id": user_id},
         # 工具型对话经常需要 AI -> tool -> AI -> tool -> AI -> final。
         # 饮食问题可能先查知识库、再查档案、再查 1-2 个食物营养,
         # 8 步容易不够,提高到 20 让它有机会生成最终回答。

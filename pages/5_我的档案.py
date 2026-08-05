@@ -1,14 +1,20 @@
 import streamlit as st
 
+from services import auth_service
 from services.profile_service import get_profile, save_profile
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("👤 我的档案")
 st.caption("维护个人基础信息、医疗信息、健身目标和偏好。")
 
-profile = get_profile()
+profile = get_profile(user_id)
 
 with st.form("profile_form"):
     st.subheader("基础信息")
@@ -59,6 +65,7 @@ with st.form("profile_form"):
 
 if submitted:
     save_profile(
+        user_id,
         {
             "name": name,
             "age": age or None,

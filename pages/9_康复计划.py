@@ -15,6 +15,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from services import auth_service
 from services.profile_service import get_profile
 from services.rehab_feedback_service import (
     add_feedback,
@@ -35,8 +36,13 @@ from services.rehab_service import (
     set_plan_status,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 FEEDBACK_LEVEL_STYLE = {
     "info": lambda msg: st.info(msg),
@@ -60,7 +66,7 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
     - continue / no_data: 只显示信息
     """
     plan_id = plan["id"]
-    analysis = analyze_plan_feedback(plan_id)
+    analysis = analyze_plan_feedback(user_id, plan_id)
     severity = analysis.get("severity", "info")
     renderer = FEEDBACK_LEVEL_STYLE.get(severity, st.info)
 
@@ -111,7 +117,10 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
                     disabled=plan.get("status") == "stopped",
                 ):
                     set_plan_status(
-                        plan_id, "stopped", analysis.get("message", "danger streak")
+                        user_id,
+                        plan_id,
+                        "stopped",
+                        analysis.get("message", "danger streak"),
                     )
                     st.success("已暂停该计划。请及时就医或联系物理治疗师。")
                     st.rerun()
@@ -136,6 +145,7 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
                 if submitted:
                     with st.spinner("正在生成退阶版计划..."):
                         result = generate_plan(
+                            user_id,
                             scenario_description=scenario,
                             user_intent=(
                                 "本次为退阶方案。用户上次训练出现疼痛偏高或难度偏高。"
@@ -145,6 +155,7 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
                         )
                     if result.get("ok"):
                         new_id = save_plan(
+                            user_id,
                             target_condition=result.get("target_condition", ""),
                             phase=result.get("phase", ""),
                             plan_text=result["plan_text"],
@@ -173,6 +184,7 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
                 if submitted:
                     with st.spinner("正在生成进阶版计划..."):
                         result = generate_plan(
+                            user_id,
                             scenario_description=scenario,
                             user_intent=(
                                 "本次为进阶评估。用户最近 3 天执行良好且疼痛可控。"
@@ -183,6 +195,7 @@ def _render_feedback_advisor(plan: dict, key_prefix: str) -> None:
                         )
                     if result.get("ok"):
                         new_id = save_plan(
+                            user_id,
                             target_condition=result.get("target_condition", ""),
                             phase=result.get("phase", ""),
                             plan_text=result["plan_text"],
@@ -257,6 +270,7 @@ def _render_plan_days(plan_json: dict, rehab_plan_id: int | None, key_prefix: st
 
                     if st.button("💾 保存反馈", key=f"{fb_key}_save"):
                         feedback_id = add_feedback(
+                            user_id,
                             rehab_plan_id=rehab_plan_id,
                             day=day_label,
                             exercise_id=exercise_id,
@@ -283,11 +297,11 @@ def _render_plan_days(plan_json: dict, rehab_plan_id: int | None, key_prefix: st
 
 
 def _render_feedback_history(rehab_plan_id: int, key_prefix: str) -> None:
-    items = list_feedback(rehab_plan_id)
+    items = list_feedback(user_id, rehab_plan_id)
     if not items:
         st.caption("暂无反馈记录。")
         return
-    summary = summarize_plan_feedback(rehab_plan_id)
+    summary = summarize_plan_feedback(user_id, rehab_plan_id)
     counts = summary["counts"]
     st.markdown(
         f"**反馈汇总**:共 {summary['total']} 条 · "
@@ -323,7 +337,7 @@ def _render_feedback_history(rehab_plan_id: int, key_prefix: str) -> None:
             )
 
     # 反馈顾问面板
-    analysis = analyze_plan_feedback(rehab_plan_id)
+    analysis = analyze_plan_feedback(user_id, rehab_plan_id)
     if analysis.get("recommend_action") and analysis["recommend_action"] not in ("no_data", "continue"):
         action = analysis["recommend_action"]
         severity = analysis.get("severity", "info")
@@ -365,7 +379,7 @@ def _render_feedback_history(rehab_plan_id: int, key_prefix: str) -> None:
             renderer = FEEDBACK_LEVEL_STYLE.get(evaluation["level"], st.info)
             renderer(evaluation["message"])
             if st.button("删除该反馈", key=f"{key_prefix}_del_fb_{item['id']}"):
-                delete_feedback(item["id"])
+                delete_feedback(user_id, item["id"])
                 st.rerun()
 
 
@@ -392,7 +406,7 @@ scenario_description = st.text_area(
 )
 
 
-evidence = detect_rehab_evidence(scenario_description)
+evidence = detect_rehab_evidence(user_id, scenario_description)
 
 
 with st.container(border=True):
@@ -500,6 +514,7 @@ with generate_tab:
         result: dict = {}
         with status_container:
             for event in generate_plan_stream(
+                user_id,
                 scenario_description=scenario_description,
                 user_intent=user_intent,
                 forced_phase=forced_phase,
@@ -622,6 +637,7 @@ with generate_tab:
 
             if st.button("💾 保存该计划"):
                 plan_id = save_plan(
+                    user_id,
                     target_condition=target,
                     phase=phase,
                     plan_text=result["plan_text"],
@@ -644,7 +660,7 @@ with generate_tab:
 
 
 with history_tab:
-    plans = list_plans()
+    plans = list_plans(user_id)
     if not plans:
         st.info("暂无历史康复计划。")
     else:
@@ -684,5 +700,5 @@ with history_tab:
                         _render_feedback_history(plan["id"], key_prefix=f"hist_{plan['id']}")
 
                 if st.button("🗑️ 删除计划", key=f"delete_rehab_{plan['id']}"):
-                    delete_plan(plan["id"])
+                    delete_plan(user_id, plan["id"])
                     st.rerun()

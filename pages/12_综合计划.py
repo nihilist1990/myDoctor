@@ -11,10 +11,16 @@
 
 import streamlit as st
 
+from services import auth_service
 from services.plan_orchestrator import generate_plan_stream
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🎯 综合计划")
 st.caption("一次输入，同时生成多个计划。Agent 之间自动交换发现，生成更协调的方案。")
@@ -94,6 +100,7 @@ if submitted and selected_domains:
 
     with st.status("正在生成综合计划...", expanded=True) as status:
         for event in generate_plan_stream(
+            user_id,
             scenario_description=scenario_description,
             user_intent=user_intent,
             selected_domains=selected_domains,

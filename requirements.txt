@@ -5,6 +5,9 @@ pytest==9.1.1
 langchain==0.3.27
 langchain-core==0.3.78
 
+# 多用户:密码哈希(argon2id,OWASP 2024 推荐)
+argon2-cffi>=23.1.0
+
 # Agent 工作流
 langgraph==0.2.62
 

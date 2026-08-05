@@ -10,12 +10,22 @@
 3. 本轮只放只读工具,不暴露写操作,医疗场景写操作必须有"用户确认"环节。
 4. 工具返回 string(可以是 JSON 字符串),LangChain 会自动序列化。
 
+多用户约定
+----------
+- 每个工具签名带 ``config: RunnableConfig``,LangChain 在调用时会自动
+  注入这个参数(不会暴露给 LLM,也不会出现在生成的 JSON Schema 里)。
+- 从 ``config['configurable']['user_id']`` 拿当前登录用户;缺失直接
+  RuntimeError,fail loud(防漏约定 2、3)。
+- 所有 service 调用都要显式传 user_id。
+
 Java 开发者注意
 ---------------
 - `@tool` 装饰器有点像 Spring 的 `@Bean` + AOP:把普通函数注册为可被 Agent 调用的工具。
 - docstring(三引号字符串)在 Python 里是"运行时可读"的,
   可以通过 `func.__doc__` 拿到,LangChain 就是用它生成 schema description。
 - 返回 string 是有意为之:LLM 看不懂 Python 对象,但能解析 JSON 文本。
+- ``config: RunnableConfig`` 类似 Spring 的 ``@RequestScope`` 注入,
+  框架层自动把当前调用上下文塞进来,业务代码只负责取。
 """
 
 from __future__ import annotations
@@ -23,6 +33,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from services.profile_service import get_profile
@@ -38,8 +49,25 @@ def _to_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
+def _uid_from_config(config: RunnableConfig | None) -> int:
+    """从 RunnableConfig 里拿当前用户 id;缺失直接抛错。
+
+    在 health_agent_react / health_agent_conductor 里,
+    每次调用 agent 都会把 ``configurable.user_id`` 塞进去。
+    这里 fail loud,而不是回退到"匿名/admin",防止漏传导致跨用户读数据。
+    """
+    configurable = (config or {}).get("configurable") or {}
+    uid = configurable.get("user_id")
+    if uid is None:
+        raise RuntimeError(
+            "Agent 工具需要 config.configurable.user_id,但没拿到。"
+            "请确保调用方在 RunnableConfig 中透传 user_id(E7)。"
+        )
+    return int(uid)
+
+
 @tool
-def get_user_profile_tool() -> str:
+def get_user_profile_tool(config: RunnableConfig) -> str:
     """获取当前用户的健康档案,包括基础信息、医疗信息、健身偏好、饮食偏好等。
 
     使用场景:
@@ -49,7 +77,8 @@ def get_user_profile_tool() -> str:
 
     返回:JSON 字符串,包含档案所有字段。
     """
-    profile = get_profile()
+    uid = _uid_from_config(config)
+    profile = get_profile(uid)
     # 过滤掉空字段,减少 LLM 看到的噪音
     cleaned = {k: v for k, v in profile.items() if v not in (None, "", 0)}
     if not cleaned:
@@ -58,7 +87,7 @@ def get_user_profile_tool() -> str:
 
 
 @tool
-def list_recent_medical_records_tool(limit: int = 5) -> str:
+def list_recent_medical_records_tool(limit: int = 5, *, config: RunnableConfig) -> str:
     """列出最近的 N 条医疗记录(按日期倒序)。
 
     使用场景:
@@ -70,8 +99,9 @@ def list_recent_medical_records_tool(limit: int = 5) -> str:
 
     返回:JSON 字符串,包含记录的 id、标题、类型、日期、AI 摘要、风险等级。
     """
+    uid = _uid_from_config(config)
     limit = max(1, min(int(limit), 20))
-    records = list_records()[:limit]
+    records = list_records(uid)[:limit]
     if not records:
         return _to_json({"warning": "用户尚未保存任何医疗记录。"})
 
@@ -91,7 +121,7 @@ def list_recent_medical_records_tool(limit: int = 5) -> str:
 
 
 @tool
-def search_medical_records_tool(keyword: str) -> str:
+def search_medical_records_tool(keyword: str, *, config: RunnableConfig) -> str:
     """根据关键词在医疗记录中模糊搜索(精确匹配 keyword in text)。
 
     使用场景:
@@ -108,11 +138,12 @@ def search_medical_records_tool(keyword: str) -> str:
 
     返回:JSON 字符串,匹配的记录列表(标题、类型、日期、摘要中包含关键词的视为匹配)。
     """
+    uid = _uid_from_config(config)
     keyword = (keyword or "").strip()
     if not keyword:
         return _to_json({"warning": "关键词不能为空。"})
 
-    records = list_records()
+    records = list_records(uid)
     matched = []
     for r in records:
         haystack = " ".join(
@@ -136,7 +167,9 @@ def search_medical_records_tool(keyword: str) -> str:
 
 
 @tool
-def semantic_search_medical_records_tool(query: str, k: int = 4) -> str:
+def semantic_search_medical_records_tool(
+    query: str, k: int = 4, *, config: RunnableConfig
+) -> str:
     """对医疗记录做"语义相似度"搜索(基于向量库 RAG)。
 
     使用场景(优先于 search_medical_records_tool):
@@ -157,6 +190,7 @@ def semantic_search_medical_records_tool(query: str, k: int = 4) -> str:
     若 RAG 未启用(未配置 embedding),返回 fallback 提示,
     此时应改用 search_medical_records_tool。
     """
+    uid = _uid_from_config(config)
     query = (query or "").strip()
     if not query:
         return _to_json({"warning": "query 不能为空。"})
@@ -178,7 +212,7 @@ def semantic_search_medical_records_tool(query: str, k: int = 4) -> str:
     try:
         from agents.retrieval.vector_store import similarity_search_with_score
 
-        results = similarity_search_with_score(query=query, k=k)
+        results = similarity_search_with_score(uid, query=query, k=k)
     except Exception as exc:  # noqa: BLE001
         return _to_json(
             {
@@ -210,7 +244,9 @@ def semantic_search_medical_records_tool(query: str, k: int = 4) -> str:
 
 
 @tool
-def get_medical_record_detail_tool(record_id: int) -> str:
+def get_medical_record_detail_tool(
+    record_id: int, *, config: RunnableConfig
+) -> str:
     """根据记录 id 获取单条医疗记录的完整内容,包括原始文本和结构化数据。
 
     使用场景:
@@ -221,9 +257,11 @@ def get_medical_record_detail_tool(record_id: int) -> str:
     参数:
     - record_id: 医疗记录的 id(整数)。
 
-    返回:JSON 字符串,包含该记录的所有字段;若不存在,返回 not_found。
+    返回:JSON 字符串,包含该记录的所有字段;若不存在,返回 not_found
+    (对"不属于当前用户"的 id 同样返回 not_found,防止 IDOR 探测)。
     """
-    record = get_record(int(record_id))
+    uid = _uid_from_config(config)
+    record = get_record(uid, int(record_id))
     if not record:
         return _to_json({"not_found": True, "record_id": record_id})
     return _to_json(record)

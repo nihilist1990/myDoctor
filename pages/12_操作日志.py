@@ -7,13 +7,20 @@ import json
 
 import streamlit as st
 
-from services.log_service import count_logs, get_log, list_logs
+from services import auth_service
+from services.log_service import count_logs, list_logs
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("📋 操作日志")
 st.caption("记录所有 LLM 调用和关键操作，包括调用方、耗时、状态等。")
+st.caption("只显示当前账户自己的操作日志(系统级事件不在此展示)。")
 
 LOG_TYPE_LABELS = {
     "agent_chat": "AI 对话",
@@ -43,14 +50,14 @@ with col_limit:
 # ============================================================
 # 统计概览
 # ============================================================
-total = count_logs()
+total = count_logs(user_id)
 cols = st.columns(5)
 renderers = [
     ("全部", total, ""),
-    ("成功", count_logs(source="success"), "✅"),
-    ("失败", count_logs(source="failed"), "❌"),
-    ("康复", count_logs(log_type="plan_rehab_generate"), "🩹"),
-    ("饮食", count_logs(log_type="plan_diet_generate"), "🥗"),
+    ("成功", count_logs(user_id, source="success"), "✅"),
+    ("失败", count_logs(user_id, source="failed"), "❌"),
+    ("康复", count_logs(user_id, log_type="plan_rehab_generate"), "🩹"),
+    ("饮食", count_logs(user_id, log_type="plan_diet_generate"), "🥗"),
 ]
 for i, (label, count, emoji) in enumerate(renderers):
     cols[i].metric(f"{emoji} {label}", count)
@@ -58,7 +65,7 @@ for i, (label, count, emoji) in enumerate(renderers):
 # ============================================================
 # 日志列表
 # ============================================================
-logs = list_logs(limit=limit, log_type=log_type_filter)
+logs = list_logs(user_id, limit=limit, log_type=log_type_filter)
 
 if not logs:
     st.info("暂无操作日志。")

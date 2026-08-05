@@ -34,23 +34,27 @@ logger = logging.getLogger(__name__)
 _MAX_RECORDS_FOR_CONTEXT = 6
 
 
-def list_plans() -> list[dict[str, Any]]:
+def list_plans(user_id: int) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM diet_plans ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM diet_plans WHERE user_id = ? "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id,),
         ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def get_plan(plan_id: int) -> dict[str, Any] | None:
+def get_plan(user_id: int, plan_id: int) -> dict[str, Any] | None:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM diet_plans WHERE id = ?", (plan_id,)
+            "SELECT * FROM diet_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
         ).fetchone()
     return row_to_dict(row)
 
 
 def save_plan(
+    user_id: int,
     header_summary: str,
     plan_text: str,
     safety_notes: str,
@@ -59,10 +63,11 @@ def save_plan(
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO diet_plans (header_summary, plan_text, safety_notes, plan_json)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO diet_plans (user_id, header_summary, plan_text, safety_notes, plan_json)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 header_summary,
                 plan_text,
                 safety_notes,
@@ -72,9 +77,12 @@ def save_plan(
         return int(cursor.lastrowid)
 
 
-def delete_plan(plan_id: int) -> None:
+def delete_plan(user_id: int, plan_id: int) -> None:
     with get_connection() as conn:
-        conn.execute("DELETE FROM diet_plans WHERE id = ?", (plan_id,))
+        conn.execute(
+            "DELETE FROM diet_plans WHERE id = ? AND user_id = ?",
+            (plan_id, user_id),
+        )
 
 
 # ============================================================
@@ -174,18 +182,18 @@ def _build_knowledge_context(profile: dict[str, Any], user_intent: str) -> tuple
         return f"(权威知识库检索失败:{exc})", []
 
 
-def build_diet_context(user_intent: str = "") -> dict[str, Any]:
+def build_diet_context(user_id: int, user_intent: str = "") -> dict[str, Any]:
     """从档案 + 医疗记录 + 权威知识库组装饮食 chain 需要的 context。
 
     user_intent: UI 上用户额外补充的诉求,例如 "我想低脂"、"我在备孕"。
     """
-    profile = get_profile()
+    profile = get_profile(user_id)
 
     def _val(field: str, default: str = "未填写") -> str:
         v = profile.get(field)
         return str(v) if v not in (None, "", 0) else default
 
-    medical_summaries = _summarize_records_for_diet(list_records())
+    medical_summaries = _summarize_records_for_diet(list_records(user_id))
     knowledge_context, knowledge_items = _build_knowledge_context(profile, user_intent)
 
     return {
@@ -323,7 +331,7 @@ def _step(key: str) -> tuple[str, int, str]:
     return key, 0, key
 
 
-def generate_plan(user_intent: str = "") -> dict[str, Any]:
+def generate_plan(user_id: int, user_intent: str = "") -> dict[str, Any]:
     """生成一份饮食计划(同步版,内部走 generate_plan_stream)。
 
     返回 dict:
@@ -335,13 +343,13 @@ def generate_plan(user_intent: str = "") -> dict[str, Any]:
     UI 需要进度条时,直接迭代 generate_plan_stream()。
     """
     final: dict[str, Any] | None = None
-    for event in generate_plan_stream(user_intent=user_intent):
+    for event in generate_plan_stream(user_id, user_intent=user_intent):
         if event[0] == "done":
             final = event[1]
     return final or _placeholder_plan(user_intent)
 
 
-def generate_plan_stream(user_intent: str = ""):
+def generate_plan_stream(user_id: int, user_intent: str = ""):
     """流式生成饮食计划,yield 进度事件。
 
     事件类型与 rehab/posture 一致:
@@ -359,6 +367,7 @@ def generate_plan_stream(user_intent: str = ""):
         source="饮食页面",
         summary=f"饮食计划生成: {user_intent[:60] if user_intent else '(无额外诉求)'}",
         input_json={"user_intent": user_intent},
+        user_id=user_id,
     )
     log_ctx.__enter__()
     _log_ctx_exited = False
@@ -395,13 +404,13 @@ def generate_plan_stream(user_intent: str = ""):
     key, pct, msg = _step("assemble")
     yield ("step_start", key, pct, msg)
     t0 = time.perf_counter()
-    profile = get_profile()
+    profile = get_profile(user_id)
 
     def _val(field: str, default: str = "未填写") -> str:
         v = profile.get(field)
         return str(v) if v not in (None, "", 0) else default
 
-    medical_summaries = _summarize_records_for_diet(list_records())
+    medical_summaries = _summarize_records_for_diet(list_records(user_id))
     yield ("step_done", key, pct, msg, time.perf_counter() - t0)
 
     # Step 2: 知识库检索

@@ -56,7 +56,7 @@ class TestPostureService:
     def test_generate_plan_returns_ok_or_false(self):
         from services.posture_service import generate_plan
 
-        result = generate_plan(condition="forward_head_posture", training_level="gentle")
+        result = generate_plan(0, condition="forward_head_posture", training_level="gentle")
         assert "ok" in result
         if result.get("ok"):
             assert result.get("plan_text"), "ok=True 但 plan_text 为空"
@@ -66,7 +66,7 @@ class TestPostureService:
     def test_generate_unknown_condition_returns_ok_false(self):
         from services.posture_service import generate_plan
 
-        result = generate_plan(condition="unknown_condition")
+        result = generate_plan(0, condition="unknown_condition")
         assert result["ok"] is False, "未知 condition 应返回 ok=False"
 
     def test_posture_plan_schema_has_safety(self):

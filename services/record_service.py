@@ -1,11 +1,11 @@
 """医疗记录服务层。
 
-设计重点
---------
-1. 对外(UI)统一返回 dict,不暴露 Pydantic 对象给页面,
-   这样即使以后换 schema 实现,UI 也不用改。
-2. chain 返回的是 MedicalSummary(Pydantic),在 service 层转成 dict 再做持久化。
-3. 结构化字段既存到独立列(便于 SQL 查询),也存到 structured_data_json(便于可扩展)。
+多用户约定
+----------
+- 每个函数第一个参数都是 ``user_id: int``。
+- 所有 SQL 带 ``AND user_id = ?`` 或 INSERT 时写 user_id(防漏约定 3)。
+- 吃 id 的接口(``get_record`` / ``delete_record``)统一带 uid,
+  IDOR 场景返回 None / 空更新,不区分"不存在"和"无权访问"(Q12)。
 """
 
 from __future__ import annotations
@@ -19,65 +19,73 @@ from storage.db import get_connection, row_to_dict, to_json
 logger = logging.getLogger(__name__)
 
 
-def _try_index_record(record_id: int) -> None:
+def _try_index_record(user_id: int, record_id: int) -> None:
     """写入/更新医疗记录后,同步建向量索引(失败不影响主流程)。"""
     if not is_embedding_available():
         return
     try:
         from agents.retrieval.medical_record_indexer import index_record
 
-        record = get_record(record_id)
+        record = get_record(user_id, record_id)
         if record:
-            index_record(record)
+            index_record(user_id, record)
     except Exception as exc:  # noqa: BLE001
         logger.exception("index_record failed for %s: %s", record_id, exc)
 
 
-def _try_remove_index(record_id: int) -> None:
+def _try_remove_index(user_id: int, record_id: int) -> None:
     """删除医疗记录后,同步清掉向量索引(失败不影响主流程)。"""
     if not is_embedding_available():
         return
     try:
         from agents.retrieval.medical_record_indexer import remove_record
 
-        remove_record(record_id)
+        remove_record(user_id, record_id)
     except Exception as exc:  # noqa: BLE001
         logger.exception("remove_record index failed for %s: %s", record_id, exc)
 
 
-def list_records(record_type: str | None = None) -> list[dict[str, Any]]:
+def list_records(
+    user_id: int, record_type: str | None = None
+) -> list[dict[str, Any]]:
     with get_connection() as conn:
         if record_type and record_type != "全部":
             rows = conn.execute(
                 """
                 SELECT * FROM medical_records
-                WHERE record_type = ?
+                WHERE user_id = ? AND record_type = ?
                 ORDER BY COALESCE(record_date, created_at) DESC, id DESC
                 """,
-                (record_type,),
+                (user_id, record_type),
             ).fetchall()
         else:
             rows = conn.execute(
                 """
                 SELECT * FROM medical_records
+                WHERE user_id = ?
                 ORDER BY COALESCE(record_date, created_at) DESC, id DESC
-                """
+                """,
+                (user_id,),
             ).fetchall()
     return [row_to_dict(row) for row in rows if row]
 
 
-def get_record(record_id: int) -> dict[str, Any] | None:
+def get_record(user_id: int, record_id: int) -> dict[str, Any] | None:
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM medical_records WHERE id = ?", (record_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM medical_records WHERE id = ? AND user_id = ?",
+            (record_id, user_id),
+        ).fetchone()
     return row_to_dict(row)
 
 
-def create_record(record: dict[str, Any]) -> int:
+def create_record(user_id: int, record: dict[str, Any]) -> int:
     """创建医疗记录,现在包含结构化字段。"""
     with get_connection() as conn:
         cursor = conn.execute(
             """
             INSERT INTO medical_records (
+                user_id,
                 record_type,
                 title,
                 record_date,
@@ -88,9 +96,10 @@ def create_record(record: dict[str, Any]) -> int:
                 risk_level,
                 urgent_warning,
                 should_consult_doctor
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 record["record_type"],
                 record["title"],
                 record.get("record_date"),
@@ -106,14 +115,18 @@ def create_record(record: dict[str, Any]) -> int:
         record_id = int(cursor.lastrowid)
 
     # 写入成功后异步建索引(此处同步实现,失败也不抛)
-    _try_index_record(record_id)
+    _try_index_record(user_id, record_id)
     return record_id
 
 
-def delete_record(record_id: int) -> None:
+def delete_record(user_id: int, record_id: int) -> None:
+    """删除:只删属于本 user_id 的行;IDOR 尝试静默 no-op。"""
     with get_connection() as conn:
-        conn.execute("DELETE FROM medical_records WHERE id = ?", (record_id,))
-    _try_remove_index(int(record_id))
+        conn.execute(
+            "DELETE FROM medical_records WHERE id = ? AND user_id = ?",
+            (record_id, user_id),
+        )
+    _try_remove_index(user_id, int(record_id))
 
 
 def _safe_fallback_summary(text: str) -> dict[str, Any]:
@@ -133,17 +146,17 @@ def _safe_fallback_summary(text: str) -> dict[str, Any]:
 
 
 def draft_summary(
-    original_text: str, record_type: str = "其他", title: str = ""
+    user_id: int,
+    original_text: str,
+    record_type: str = "其他",
+    title: str = "",
 ) -> dict[str, Any]:
     """根据原始医疗文本生成结构化摘要。
 
-    返回的 dict 包含:
-    - ai_summary          str
-    - structured_data     dict (Pydantic model_dump)
-    - risk_notes          str (markdown 版)
-    - risk_level          str  (low / medium / high / unknown)
-    - urgent_warning      bool
-    - should_consult_doctor bool
+    参数
+    ----
+    user_id
+        当前操作用户。仅用于日志归属,不进入 LLM 上下文本身。
     """
     text = original_text.strip()
     if not text:
@@ -158,6 +171,7 @@ def draft_summary(
                 source="医疗记录页面",
                 summary=f"医疗记录解析: {title[:50] if title else '(无标题)'}",
                 input_json={"record_type": record_type, "title": title, "original_text": text[:200]},
+                user_id=user_id,
             ) as ctx:
                 from agents.chains.medical_summary_chain import run_medical_summary
 

@@ -22,7 +22,7 @@ _MAX_ACTIVE_PLANS = 3
 _SEVERITY_ORDER = {"info": 0, "warn": 1, "danger": 2}
 
 
-def _classify_plan_signal(plan: dict[str, Any]) -> dict[str, Any] | None:
+def _classify_plan_signal(user_id: int, plan: dict[str, Any]) -> dict[str, Any] | None:
     """把一份计划的 analyze 结果转成关怀信号。
 
     返回 None 表示这份计划没有值得关怀的信号。
@@ -41,7 +41,7 @@ def _classify_plan_signal(plan: dict[str, Any]) -> dict[str, Any] | None:
             "action_hint": "去康复计划页面查看,或点击'生成退阶版/新计划'。",
         }
 
-    analysis = analyze_plan_feedback(plan["id"])
+    analysis = analyze_plan_feedback(user_id, plan["id"])
     action = analysis.get("recommend_action")
     severity = analysis.get("severity", "info")
 
@@ -58,9 +58,9 @@ def _classify_plan_signal(plan: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _urgent_medical_records() -> list[dict[str, Any]]:
+def _urgent_medical_records(user_id: int) -> list[dict[str, Any]]:
     urgent: list[dict[str, Any]] = []
-    for r in list_records():
+    for r in list_records(user_id):
         if r.get("urgent_warning") or (r.get("risk_level") == "high"):
             urgent.append(
                 {
@@ -78,7 +78,7 @@ def _urgent_medical_records() -> list[dict[str, Any]]:
     return urgent
 
 
-def collect_care_signals() -> dict[str, Any]:
+def collect_care_signals(user_id: int) -> dict[str, Any]:
     """收集当前用户值得关怀的所有信号。
 
     返回:
@@ -91,13 +91,13 @@ def collect_care_signals() -> dict[str, Any]:
     }
     """
     rehab_signals: list[dict[str, Any]] = []
-    for plan in list_rehab_plans()[:_MAX_ACTIVE_PLANS]:
-        signal = _classify_plan_signal(plan)
+    for plan in list_rehab_plans(user_id)[:_MAX_ACTIVE_PLANS]:
+        signal = _classify_plan_signal(user_id, plan)
         if signal:
             rehab_signals.append(signal)
 
-    urgent_records = _urgent_medical_records()
-    pending_count = len(list_pending_proposals())
+    urgent_records = _urgent_medical_records(user_id)
+    pending_count = len(list_pending_proposals(user_id))
 
     # 汇总最高严重度
     top_level = "info"

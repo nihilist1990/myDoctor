@@ -15,7 +15,7 @@ from services.diet_service import list_plans as list_diet_plans
 from services.fitness_service import list_plans as list_fitness_plans
 
 
-def _detect_rehab_context(profile: dict, records: list[dict]) -> dict[str, Any]:
+def _detect_rehab_context(user_id: int, profile: dict, records: list[dict]) -> dict[str, Any]:
     """从档案和医疗记录中检测康复相关线索。"""
     findings: dict[str, Any] = {"has_rehab": False, "details": []}
 
@@ -43,7 +43,7 @@ def _detect_rehab_context(profile: dict, records: list[dict]) -> dict[str, Any]:
             findings["has_rehab"] = True
 
     # 读取已有康复计划
-    rehab_plans = list_rehab_plans()
+    rehab_plans = list_rehab_plans(user_id)
     if rehab_plans:
         latest = rehab_plans[0]
         findings["details"].append(
@@ -54,7 +54,7 @@ def _detect_rehab_context(profile: dict, records: list[dict]) -> dict[str, Any]:
     return findings
 
 
-def _detect_fitness_context(profile: dict) -> dict[str, Any]:
+def _detect_fitness_context(user_id: int, profile: dict) -> dict[str, Any]:
     """检测健身相关线索。"""
     findings: dict[str, Any] = {"has_fitness": False, "details": []}
 
@@ -70,7 +70,7 @@ def _detect_fitness_context(profile: dict) -> dict[str, Any]:
     if equipment:
         findings["details"].append(f"可用器械: {equipment}")
 
-    fitness_plans = list_fitness_plans()
+    fitness_plans = list_fitness_plans(user_id)
     if fitness_plans:
         latest = fitness_plans[0]
         findings["details"].append(
@@ -80,7 +80,7 @@ def _detect_fitness_context(profile: dict) -> dict[str, Any]:
     return findings
 
 
-def _detect_diet_context(profile: dict) -> dict[str, Any]:
+def _detect_diet_context(user_id: int, profile: dict) -> dict[str, Any]:
     """检测饮食相关线索。"""
     findings: dict[str, Any] = {"has_diet_relevance": False, "details": []}
 
@@ -102,7 +102,7 @@ def _detect_diet_context(profile: dict) -> dict[str, Any]:
         findings["details"].append(f"饮食偏好: {preferences}")
         findings["has_diet_relevance"] = True
 
-    diet_plans = list_diet_plans()
+    diet_plans = list_diet_plans(user_id)
     if diet_plans:
         latest = diet_plans[0]
         findings["details"].append(
@@ -128,10 +128,13 @@ def _detect_posture_context(profile: dict) -> dict[str, Any]:
     return findings
 
 
-def enrich_context(target_domains: list[str] | None = None) -> dict[str, Any]:
+def enrich_context(
+    user_id: int, target_domains: list[str] | None = None
+) -> dict[str, Any]:
     """收集所有领域的线索，用于生成计划时作为额外上下文。
 
     参数:
+    - user_id: 当前操作用户 ID。
     - target_domains: 目标领域列表，例如 ["rehab", "diet"]
                       为 None 时收集所有领域。
 
@@ -145,18 +148,19 @@ def enrich_context(target_domains: list[str] | None = None) -> dict[str, Any]:
     }
     """
     target_domains = target_domains or ["rehab", "diet", "fitness", "posture"]
-    profile = get_profile()
-    records = list_medical_records()
+    profile = get_profile(user_id)
+    records = list_medical_records(user_id)
 
     result: dict[str, Any] = {}
 
     if "rehab" in target_domains:
-        result["rehab"] = _detect_rehab_context(profile, records)
+        result["rehab"] = _detect_rehab_context(user_id, profile, records)
     if "fitness" in target_domains:
-        result["fitness"] = _detect_fitness_context(profile)
+        result["fitness"] = _detect_fitness_context(user_id, profile)
     if "diet" in target_domains:
-        result["diet"] = _detect_diet_context(profile)
+        result["diet"] = _detect_diet_context(user_id, profile)
     if "posture" in target_domains:
+        # posture 只看 profile,不需要 user_id 拉数据
         result["posture"] = _detect_posture_context(profile)
 
     # 生成一句话总结

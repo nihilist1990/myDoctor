@@ -16,7 +16,7 @@ class TestRehabEvidenceDetection:
         """验证档案中有伤病关键词时能检测到依据"""
         from services.rehab_service import detect_rehab_evidence
 
-        result = detect_rehab_evidence("")
+        result = detect_rehab_evidence(0, "")
         assert isinstance(result.get("has_evidence"), bool)
         # 不依赖具体数据，只验证接口正常
 
@@ -24,7 +24,7 @@ class TestRehabEvidenceDetection:
         """验证场景描述中有伤病关键词时能检测到依据"""
         from services.rehab_service import detect_rehab_evidence
 
-        result = detect_rehab_evidence("右膝半月板修复术后第4周")
+        result = detect_rehab_evidence(0, "右膝半月板修复术后第4周")
         assert result["has_evidence"] is True
         assert result["from_scenario"] == "右膝半月板修复术后第4周"
 
@@ -32,7 +32,7 @@ class TestRehabEvidenceDetection:
         """验证依据检测结果结构正确"""
         from services.rehab_service import detect_rehab_evidence
 
-        result = detect_rehab_evidence("半月板术后")
+        result = detect_rehab_evidence(0, "半月板术后")
         required_keys = ["has_evidence", "from_profile", "from_records", "from_scenario"]
         for key in required_keys:
             assert key in result, f"检测结果缺少 {key}"
@@ -45,14 +45,14 @@ class TestRehabPlanGeneration:
         """验证至少有一个 evidence 可以检测（不依赖 LLM 生成）"""
         from services.rehab_service import detect_rehab_evidence
 
-        evidence = detect_rehab_evidence(scenario_description="右膝半月板修复术后第4周")
+        evidence = detect_rehab_evidence(0, scenario_description="右膝半月板修复术后第4周")
         assert "has_evidence" in evidence
 
     def test_generate_rejects_empty_scenario(self):
         """验证没有依据时返回结果（不依赖 LLM）"""
         from services.rehab_service import detect_rehab_evidence
 
-        evidence = detect_rehab_evidence(scenario_description="这是一条测试数据，不存在的伤病")
+        evidence = detect_rehab_evidence(0, scenario_description="这是一条测试数据，不存在的伤病")
         assert "has_evidence" in evidence
 
 

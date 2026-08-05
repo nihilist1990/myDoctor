@@ -8,14 +8,23 @@
    写得越具体,LLM 触发越准。
 3. 这里特意把"提议"和"已保存"在文案上明确区分,
    避免 LLM 拿到返回后误以为"已经保存了"。
+
+多用户约定
+----------
+- 从 ``config.configurable.user_id`` 拿 uid,传给
+  ``proposal_service.create_profile_proposal``。
+- proposal 写入时带上 user_id,Q12 约定:
+  接受/拒绝 proposal 时会做 IDOR 过滤。
 """
 
 from __future__ import annotations
 
 import json
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from agents.tools.readonly_tools import _uid_from_config
 from services.proposal_service import (
     ALLOWED_PROFILE_FIELDS,
     create_profile_proposal,
@@ -28,7 +37,11 @@ def _to_json(value) -> str:
 
 @tool
 def propose_profile_update_tool(
-    field: str, proposed_value: str, reason: str = ""
+    field: str,
+    proposed_value: str,
+    reason: str = "",
+    *,
+    config: RunnableConfig,
 ) -> str:
     """提议把用户健康档案的某个字段更新为新值。
 
@@ -56,6 +69,7 @@ def propose_profile_update_tool(
 
     返回:JSON 字符串,包含 proposal_id、状态、和给用户的提示语。
     """
+    uid = _uid_from_config(config)
     field = (field or "").strip()
     proposed_value = (proposed_value or "").strip()
 
@@ -75,7 +89,7 @@ def propose_profile_update_tool(
         )
 
     result = create_profile_proposal(
-        field=field, proposed_value=proposed_value, reason=reason
+        uid, field=field, proposed_value=proposed_value, reason=reason
     )
     return _to_json(result)
 

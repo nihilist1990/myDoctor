@@ -84,10 +84,18 @@ def render_recent_logs(log_type: str, limit: int = 5) -> None:
     参数:
     - log_type: 筛选的日志类型，例如 plan_rehab_generate
     - limit: 显示条数
+
+    多用户约定:从 ``st.session_state["user_id"]`` 拿当前 uid,只显示
+    本人相关的日志(与 12_操作日志.py 一致的 Q11 规则)。
+    未登录状态直接跳过渲染。
     """
     from services.log_service import list_logs
 
-    logs = list_logs(limit=limit, log_type=log_type)
+    user_id = st.session_state.get("user_id")
+    if user_id is None:
+        return
+
+    logs = list_logs(int(user_id), limit=limit, log_type=log_type)
     if not logs:
         return
 

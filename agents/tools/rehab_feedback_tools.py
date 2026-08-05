@@ -6,14 +6,22 @@
   避免 Agent 自行触发医疗决策。
 - 返回 JSON 字符串,便于 LLM 解释。
 - 每次都带 plan_id,方便 Agent 关联同一个 plan。
+
+多用户约定
+----------
+- 每个工具签名带 ``config: RunnableConfig``,内部取 uid 传给 service;
+  service 会自动做 ``AND user_id = ?`` 过滤(参见 rehab_feedback_service /
+  rehab_service),Agent 拿不到别人的康复计划或反馈。
 """
 
 from __future__ import annotations
 
 import json
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from agents.tools.readonly_tools import _uid_from_config
 from services.rehab_feedback_service import (
     analyze_plan_feedback,
     list_feedback,
@@ -27,7 +35,7 @@ def _to_json(value) -> str:
 
 
 @tool
-def list_recent_rehab_plans_tool(limit: int = 3) -> str:
+def list_recent_rehab_plans_tool(limit: int = 3, *, config: RunnableConfig) -> str:
     """列出最近的 N 份康复计划(不含 plan_json/plan_text,只返回概要)。
 
     使用场景:
@@ -39,8 +47,9 @@ def list_recent_rehab_plans_tool(limit: int = 3) -> str:
 
     返回:JSON 字符串,包含 id / target_condition / phase / status / created_at。
     """
+    uid = _uid_from_config(config)
     limit = max(1, min(int(limit), 10))
-    plans = list_plans()[:limit]
+    plans = list_plans(uid)[:limit]
     simplified = [
         {
             "id": p["id"],
@@ -58,7 +67,9 @@ def list_recent_rehab_plans_tool(limit: int = 3) -> str:
 
 
 @tool
-def get_rehab_plan_feedback_summary_tool(plan_id: int) -> str:
+def get_rehab_plan_feedback_summary_tool(
+    plan_id: int, *, config: RunnableConfig
+) -> str:
     """获取指定康复计划的反馈汇总和趋势建议。
 
     使用场景:
@@ -70,8 +81,9 @@ def get_rehab_plan_feedback_summary_tool(plan_id: int) -> str:
 
     返回:JSON 字符串,包含 total/counts/最近反馈 + 计划级 recommend_action/severity/message。
     """
-    summary = summarize_plan_feedback(int(plan_id))
-    analysis = analyze_plan_feedback(int(plan_id))
+    uid = _uid_from_config(config)
+    summary = summarize_plan_feedback(uid, int(plan_id))
+    analysis = analyze_plan_feedback(uid, int(plan_id))
     return _to_json({
         "plan_id": int(plan_id),
         "summary": summary,
@@ -80,7 +92,9 @@ def get_rehab_plan_feedback_summary_tool(plan_id: int) -> str:
 
 
 @tool
-def list_rehab_plan_feedback_tool(plan_id: int, limit: int = 8) -> str:
+def list_rehab_plan_feedback_tool(
+    plan_id: int, limit: int = 8, *, config: RunnableConfig
+) -> str:
     """列出指定康复计划最近若干条反馈明细。
 
     使用场景:
@@ -93,8 +107,9 @@ def list_rehab_plan_feedback_tool(plan_id: int, limit: int = 8) -> str:
 
     返回:JSON 字符串,包含 day/exercise/completed/pain_score/swelling/difficulty/notes/created_at。
     """
+    uid = _uid_from_config(config)
     limit = max(1, min(int(limit), 30))
-    items = list_feedback(int(plan_id))
+    items = list_feedback(uid, int(plan_id))
     items = items[-limit:] if items else []
     if not items:
         return _to_json({"info": f"计划 #{plan_id} 目前没有反馈记录。"})

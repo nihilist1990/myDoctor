@@ -10,6 +10,7 @@
 
 import streamlit as st
 
+from services import auth_service
 from services.diet_service import (
     build_diet_context,
     delete_plan,
@@ -19,8 +20,13 @@ from services.diet_service import (
 )
 from services.profile_service import get_profile
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🥗 饮食计划")
 st.caption("以你的健康档案和医疗记录为依据,生成个性化饮食方向。")
@@ -34,7 +40,7 @@ st.warning(
 # 顶部:档案依据快照
 # ============================================================
 
-profile = get_profile()
+profile = get_profile(user_id)
 
 
 def _badge(value: str) -> str:
@@ -85,6 +91,7 @@ with st.expander("📚 权威知识库(nutrition + rehab)"):
             with st.spinner("正在索引权威知识库..."):
                 from agents.retrieval.knowledge_indexer import reindex_all_knowledge
 
+                # 公共知识库,不需要 user_id(Q16.1):所有用户共享同一份索引
                 stats = reindex_all_knowledge()
             st.success(
                 f"知识库索引完成:食物 {stats['food_rows_indexed']} 条,"
@@ -115,7 +122,7 @@ with generate_tab:
         from ui.progress import render_plan_progress
 
         result = render_plan_progress(
-            generate_plan_stream(user_intent),
+            generate_plan_stream(user_id, user_intent),
             running_label="AI 正在生成饮食计划...",
             completed_label="饮食计划已生成",
         )
@@ -170,6 +177,7 @@ with generate_tab:
 
         if st.button("💾 保存该计划"):
             plan_id = save_plan(
+                user_id,
                 header_summary=result.get("header_summary", ""),
                 plan_text=result["plan_text"],
                 safety_notes=result.get("safety_notes", ""),
@@ -179,7 +187,7 @@ with generate_tab:
 
 
 with history_tab:
-    plans = list_plans()
+    plans = list_plans(user_id)
     if not plans:
         st.info("暂无历史饮食计划。")
     else:
@@ -192,7 +200,7 @@ with history_tab:
                 if plan.get("safety_notes"):
                     st.warning(plan["safety_notes"])
                 if st.button("🗑️ 删除", key=f"delete_diet_{plan['id']}"):
-                    delete_plan(plan["id"])
+                    delete_plan(user_id, plan["id"])
                     st.rerun()
 
 
@@ -217,7 +225,7 @@ with st.expander("🔧 调试:查看本次会传给 AI 的上下文(不发送)")
         )
 
     st.caption("AI 在生成计划时会拿到下面这些信息(医疗记录已做摘要):")
-    context = build_diet_context(debug_intent)
+    context = build_diet_context(user_id, debug_intent)
     st.json(context)
 
 # ============================================================

@@ -9,6 +9,13 @@
    但 Chroma 里仍残留隐私文本,这是严重问题。
 3. 公共知识库(medical_knowledge_chunks)不属于用户隐私,不随用户数据删除。
 
+多用户约定
+----------
+- 所有 ``_fetch_all(table, user_id)`` / 概览 / 导出 / 清除 都带 user_id
+  并加 ``WHERE user_id=?``(E14)。
+- 每个 user_id 独立一份 Chroma medical_records collection,清除时按 uid
+  reset 自己那份(PR#5 会实现),不动其他人的。
+
 Java 开发者注意
 ---------------
 - 这相当于一个 DataPrivacyService / GDPRService。
@@ -33,50 +40,72 @@ from storage.db import get_connection
 # 查询/导出
 # ============================================================
 
-def get_data_overview() -> dict[str, int | bool]:
+def get_data_overview(user_id: int) -> dict[str, int | bool]:
     """返回当前本地用户数据概览。"""
-    profile = get_profile()
-    meaningful_profile = any(v not in (None, "", 0) for v in profile.values())
+    profile = get_profile(user_id)
+    meaningful_profile = any(
+        v not in (None, "", 0)
+        for k, v in profile.items()
+        if k not in ("id", "user_id", "updated_at")
+    )
 
     with get_connection() as conn:
-        rehab_count = conn.execute("SELECT COUNT(*) FROM rehab_plans").fetchone()[0]
+        rehab_count = conn.execute(
+            "SELECT COUNT(*) FROM rehab_plans WHERE user_id = ?", (user_id,)
+        ).fetchone()[0]
 
-    all_proposals = list_proposals_by_status(None)
+    all_proposals = list_proposals_by_status(user_id, None)
     return {
         "has_profile": meaningful_profile,
-        "medical_records": len(list_records()),
-        "fitness_plans": len(list_fitness_plans()),
-        "diet_plans": len(list_diet_plans()),
+        "medical_records": len(list_records(user_id)),
+        "fitness_plans": len(list_fitness_plans(user_id)),
+        "diet_plans": len(list_diet_plans(user_id)),
         "rehab_plans": int(rehab_count),
         "proposals": len(all_proposals),
     }
 
 
-def _fetch_all(table: str) -> list[dict[str, Any]]:
-    """读取某张表的所有数据。table 由内部调用,不接用户输入,避免 SQL 注入。"""
+# 允许 _fetch_all 使用的表白名单;table 参数由本模块内部调用,
+# 不接用户输入,但仍做白名单校验避免未来误用导致 SQL 注入。
+_ALLOWED_TABLES = frozenset({
+    "medical_records", "fitness_plans", "diet_plans", "rehab_plans",
+    "posture_plans", "pending_proposals", "rehab_plan_feedback",
+})
+
+
+def _fetch_all(table: str, user_id: int) -> list[dict[str, Any]]:
+    """读取某张表中属于给定 user_id 的所有数据。"""
+    if table not in _ALLOWED_TABLES:
+        raise ValueError(f"_fetch_all: 不允许访问表 {table!r}")
     with get_connection() as conn:
-        rows = conn.execute(f"SELECT * FROM {table} ORDER BY id DESC").fetchall()
+        rows = conn.execute(
+            f"SELECT * FROM {table} WHERE user_id = ? ORDER BY id DESC",
+            (user_id,),
+        ).fetchall()
         return [{key: row[key] for key in row.keys()} for row in rows]
 
 
-def build_export_payload() -> dict[str, Any]:
+def build_export_payload(user_id: int) -> dict[str, Any]:
     """构造完整数据导出 JSON。"""
     return {
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "project": "myDoctor",
         "version": "local-prototype",
-        "profile": get_profile(),
-        "medical_records": _fetch_all("medical_records"),
-        "fitness_plans": _fetch_all("fitness_plans"),
-        "diet_plans": _fetch_all("diet_plans"),
-        "rehab_plans": _fetch_all("rehab_plans"),
-        "pending_proposals": _fetch_all("pending_proposals"),
+        "user_id": user_id,
+        "profile": get_profile(user_id),
+        "medical_records": _fetch_all("medical_records", user_id),
+        "fitness_plans": _fetch_all("fitness_plans", user_id),
+        "diet_plans": _fetch_all("diet_plans", user_id),
+        "rehab_plans": _fetch_all("rehab_plans", user_id),
+        "posture_plans": _fetch_all("posture_plans", user_id),
+        "pending_proposals": _fetch_all("pending_proposals", user_id),
+        "rehab_plan_feedback": _fetch_all("rehab_plan_feedback", user_id),
     }
 
 
-def export_as_json_bytes() -> bytes:
+def export_as_json_bytes(user_id: int) -> bytes:
     """导出为 UTF-8 JSON bytes,供 st.download_button 使用。"""
-    payload = build_export_payload()
+    payload = build_export_payload(user_id)
     return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
 
 
@@ -84,49 +113,59 @@ def export_as_json_bytes() -> bytes:
 # 删除
 # ============================================================
 
-def clear_profile() -> None:
-    """清空用户档案,保留单行 id=1。"""
-    # 所有 profile 字段设为空;save_profile 已经只更新传入字段
-    profile = get_profile()
-    fields = {k: None for k in profile.keys() if k not in ("id", "updated_at")}
-    save_profile(fields)
+def clear_profile(user_id: int) -> None:
+    """清空当前用户的档案字段,保留 user_profiles 那一行(便于后续再填)。"""
+    profile = get_profile(user_id)
+    fields = {
+        k: None
+        for k in profile.keys()
+        if k not in ("id", "user_id", "updated_at")
+    }
+    save_profile(user_id, fields)
 
 
-def clear_medical_records() -> None:
-    """删除所有医疗记录,并清空对应向量索引。"""
+def clear_medical_records(user_id: int) -> None:
+    """删除当前用户的所有医疗记录,并清空对应向量索引。"""
     with get_connection() as conn:
-        conn.execute("DELETE FROM medical_records")
+        conn.execute("DELETE FROM medical_records WHERE user_id = ?", (user_id,))
 
-    # 同步清理用户医疗记录向量 collection(不是公共知识库)
+    # 同步清理当前用户的医疗记录向量 collection(不是公共知识库)
+    # PR#5 会给 reset_collection 加 user_id 必选参数。
     try:
         from agents.retrieval.vector_store import reset_collection
 
-        reset_collection()
+        reset_collection(user_id)
     except Exception:
         # 删除主数据优先,向量库清理失败不应阻断;UI 层可提示用户重建索引
         pass
 
 
-def clear_plans() -> None:
-    """删除所有健身/饮食/康复计划。"""
+def clear_plans(user_id: int) -> None:
+    """删除当前用户的所有健身/饮食/康复/体态计划。"""
     with get_connection() as conn:
-        conn.execute("DELETE FROM fitness_plans")
-        conn.execute("DELETE FROM diet_plans")
-        conn.execute("DELETE FROM rehab_plans")
+        conn.execute("DELETE FROM fitness_plans WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM diet_plans WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM rehab_plans WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM posture_plans WHERE user_id = ?", (user_id,))
+        conn.execute(
+            "DELETE FROM rehab_plan_feedback WHERE user_id = ?", (user_id,)
+        )
 
 
-def clear_proposals() -> None:
-    """删除所有 AI 提议历史。"""
+def clear_proposals(user_id: int) -> None:
+    """删除当前用户的所有 AI 提议历史。"""
     with get_connection() as conn:
-        conn.execute("DELETE FROM pending_proposals")
+        conn.execute(
+            "DELETE FROM pending_proposals WHERE user_id = ?", (user_id,)
+        )
 
 
-def clear_all_user_data() -> None:
-    """清空全部用户个人数据。
+def clear_all_user_data(user_id: int) -> None:
+    """清空当前用户的全部个人数据。
 
     不删除公共知识库 collection。
     """
-    clear_profile()
-    clear_medical_records()
-    clear_plans()
-    clear_proposals()
+    clear_profile(user_id)
+    clear_medical_records(user_id)
+    clear_plans(user_id)
+    clear_proposals(user_id)

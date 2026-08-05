@@ -7,14 +7,21 @@
   可能的红色信号推给康复/就医方向。
 - generate_posture_plan_tool **不自动保存**,只把结构化方案返回,
   由用户在页面上手动保存。
+
+多用户约定
+----------
+- 每个工具签名带 ``config: RunnableConfig``,内部从
+  ``config.configurable.user_id`` 取 uid 并传给 service。
 """
 
 from __future__ import annotations
 
 import json
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from agents.tools.readonly_tools import _uid_from_config
 from services.posture_protocol_service import list_conditions
 from services.posture_service import (
     LEVEL_LABELS,
@@ -67,11 +74,14 @@ def list_posture_conditions_tool() -> str:
 
     返回:JSON 字符串,包含每个 condition 的 condition/condition_name_zh/body_part。
     """
+    # 这个工具是"列表 protocol",不接触用户数据,不需要 user_id
     return _to_json(list_conditions())
 
 
 @tool
-def propose_posture_focus_tool(topic: str, user_intent: str = "") -> str:
+def propose_posture_focus_tool(
+    topic: str, user_intent: str = "", *, config: RunnableConfig
+) -> str:
     """对话中给出**短**体态调整方向(默认 gentle 强度),不生成完整方案。
 
     使用场景:
@@ -90,6 +100,7 @@ def propose_posture_focus_tool(topic: str, user_intent: str = "") -> str:
 
     返回:JSON 字符串。
     """
+    uid = _uid_from_config(config)
     condition = _resolve_condition(topic)
     if not condition:
         return _to_json({
@@ -103,6 +114,7 @@ def propose_posture_focus_tool(topic: str, user_intent: str = "") -> str:
         })
 
     result = generate_posture_plan_service(
+        uid,
         condition=condition,
         training_level="gentle",
         user_intent=(user_intent or "").strip(),
@@ -144,6 +156,8 @@ def generate_posture_plan_tool(
     topic: str,
     training_level: str = "gentle",
     user_intent: str = "",
+    *,
+    config: RunnableConfig,
 ) -> str:
     """生成一份**完整结构化**体态调整方案。
 
@@ -166,6 +180,7 @@ def generate_posture_plan_tool(
 
     返回:JSON 字符串,完整 PosturePlan 结构。
     """
+    uid = _uid_from_config(config)
     condition = _resolve_condition(topic)
     if not condition:
         return _to_json({
@@ -184,6 +199,7 @@ def generate_posture_plan_tool(
         })
 
     result = generate_posture_plan_service(
+        uid,
         condition=condition,
         training_level=level,
         user_intent=(user_intent or "").strip(),

@@ -14,6 +14,7 @@ import streamlit as st
 
 from agents.health_agent import answer_stream
 from agents.prompts import MEDICAL_SAFETY_DISCLAIMER
+from services import auth_service
 from services.proactive_care_service import collect_care_signals
 from services.proposal_service import (
     accept_proposal,
@@ -22,8 +23,13 @@ from services.proposal_service import (
     reject_proposal,
 )
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("💬 AI 助手")
 st.caption("基于 LangGraph React Agent,带工具调用 + 多轮对话记忆 + 用户确认式写入。")
@@ -82,7 +88,7 @@ _CARE_LEVEL_STYLES = {
 
 def _render_care_card() -> None:
     """打招呼卡片:收集用户当前值得关心的信号并展示。"""
-    signals = collect_care_signals()
+    signals = collect_care_signals(user_id)
     top_level = signals.get("top_level", "info")
     header_text, renderer = _CARE_LEVEL_STYLES.get(top_level, _CARE_LEVEL_STYLES["info"])
 
@@ -132,7 +138,7 @@ _render_care_card()
 
 def _render_pending_proposals() -> None:
     """渲染所有 pending 的 AI 提议;用户必须主动确认才会落库。"""
-    proposals = list_pending_proposals()
+    proposals = list_pending_proposals(user_id)
     if not proposals:
         return
 
@@ -169,7 +175,7 @@ def _render_pending_proposals() -> None:
             btn_save, btn_reject, _ = st.columns([1, 1, 4])
             with btn_save:
                 if st.button("💾 保存", key=f"accept_{proposal_id}", type="primary"):
-                    result = accept_proposal(proposal_id, mode=mode_key)
+                    result = accept_proposal(user_id, proposal_id, mode=mode_key)
                     if result.get("ok"):
                         st.success(
                             f"已保存到档案。字段 `{field}` 当前值: {result['final_value']}"
@@ -179,7 +185,7 @@ def _render_pending_proposals() -> None:
                         st.error(result.get("error", "保存失败"))
             with btn_reject:
                 if st.button("🗑️ 忽略", key=f"reject_{proposal_id}"):
-                    reject_proposal(proposal_id)
+                    reject_proposal(user_id, proposal_id)
                     st.rerun()
 
     st.divider()
@@ -260,7 +266,9 @@ if user_message:
         intent_info: dict = {}
 
         for event_type, payload in answer_stream(
-            user_message, thread_id=st.session_state.chat_thread_id
+            user_message,
+            thread_id=st.session_state.chat_thread_id,
+            user_id=user_id,
         ):
             if event_type == "intent":
                 intent_info = payload or {}

@@ -1,20 +1,26 @@
 import streamlit as st
 
 from agents.prompts import MEDICAL_SAFETY_DISCLAIMER
+from services import auth_service
 from services.fitness_service import list_plans
 from services.profile_service import get_profile
 from services.record_service import list_records
 from storage.db import init_db
+from ui.auth_widgets import render_sidebar_user
 
 init_db()
+auth_service.require_login()
+render_sidebar_user()
+
+user_id = st.session_state["user_id"]
 
 st.title("🏠 首页")
 st.caption("健康档案、医疗记录和健身计划概览")
 st.warning(MEDICAL_SAFETY_DISCLAIMER)
 
-profile = get_profile()
-records = list_records()
-plans = list_plans()
+profile = get_profile(user_id)
+records = list_records(user_id)
+plans = list_plans(user_id)
 
 filled_fields = [value for value in profile.values() if value not in (None, "")]
 profile_completion = min(int(len(filled_fields) / 24 * 100), 100)
