@@ -12,6 +12,11 @@
 
 # 医疗项目数据 —— 可能含患者信息
 data/mydoctor.db
+# 数据库备份/临时文件(可能含患者信息,迁移或测试时产生)
+data/*.db-*
+data/*.bak
+data/*.bak-*
+*.bak
 # 向量库运行时产物,可重建
 data/chroma/
 *.sqlite

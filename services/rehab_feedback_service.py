@@ -30,7 +30,18 @@ def add_feedback(
     difficulty: str,
     notes: str,
 ) -> int:
+    # 归属校验:rehab_plan_id 必须属于当前用户,防止 IDOR 写入(给别人的
+    # 计划挂反馈行)。不区分"计划不存在"与"无权访问",避免探测。
     with get_connection() as conn:
+        owned = conn.execute(
+            "SELECT 1 FROM rehab_plans WHERE id = ? AND user_id = ?",
+            (rehab_plan_id, user_id),
+        ).fetchone()
+        if owned is None:
+            raise ValueError(
+                f"康复计划 #{rehab_plan_id} 不存在或无权访问"
+            )
+
         cursor = conn.execute(
             """
             INSERT INTO rehab_plan_feedback (

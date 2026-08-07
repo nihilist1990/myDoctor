@@ -141,6 +141,34 @@ def test_rehab_set_plan_status_cannot_touch_other_user(two_users):
     assert alice_plan["status"] == "active"
 
 
+def test_rehab_feedback_cannot_attach_to_other_users_plan(two_users):
+    """``add_feedback`` 必须校验 rehab_plan_id 归属,防 IDOR 写入。"""
+    from services import rehab_feedback_service, rehab_service
+
+    alice, bob = two_users["alice"], two_users["bob"]
+    plan_id = rehab_service.save_plan(
+        alice["id"], target_condition="腰痛", phase="急性期",
+        plan_text="plan", safety_notes="ok",
+    )
+
+    # bob 试图给 alice 的计划挂反馈 → 必须拒绝,且不写入任何行
+    with pytest.raises(ValueError):
+        rehab_feedback_service.add_feedback(
+            bob["id"], rehab_plan_id=plan_id, day="第1天",
+            exercise_id="ex1", exercise_name="动作", completed=True,
+            pain_score=0, swelling=False, difficulty="ok", notes="idr",
+        )
+    assert rehab_feedback_service.list_feedback(alice["id"], plan_id) == []
+
+    # alice 自己写 → 正常落库
+    rehab_feedback_service.add_feedback(
+        alice["id"], rehab_plan_id=plan_id, day="第1天",
+        exercise_id="ex1", exercise_name="动作", completed=True,
+        pain_score=0, swelling=False, difficulty="ok", notes="ok",
+    )
+    assert len(rehab_feedback_service.list_feedback(alice["id"], plan_id)) == 1
+
+
 # ============================================================
 # 用户档案:user_profiles
 # ============================================================

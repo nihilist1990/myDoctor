@@ -186,7 +186,14 @@ def login(username: str, password: str) -> dict[str, Any]:
 
 
 def logout() -> None:
-    """清 session_state 并写 logout 日志。"""
+    """清空整个 session_state 并写 logout 日志。
+
+    必须整表清空而不是只删身份 key:AI 助手等页面会在 session_state 里存
+    ``chat_thread_id`` / ``chat_messages``,而 Agent 的 checkpointer 是进程级
+    全局单例(按 thread_id 索引)。若只删 user_id/username,同一浏览器会话内
+    用户 A 登出、用户 B 登录后会复用 A 的 chat_thread_id,从而在 Agent 记忆层
+    发生跨用户泄漏。整表清空后,下个用户必然拿到全新的 thread_id。
+    """
     user = current_user()
     if user:
         _log_auth_event("logout", user_id=user["id"])
@@ -277,13 +284,16 @@ def _set_session(user_id: int, username: str) -> None:
 
 
 def _clear_session() -> None:
+    """清空 Streamlit session_state(整表,不只是身份 key)。
+
+    见 ``logout()`` 的说明:必须连带清掉 chat_thread_id 等业务状态,
+    防止下一个登录用户复用前一个用户的会话/Agent 记忆。
+    """
     try:
         import streamlit as st
     except ImportError:
         return
-    for key in (_SESSION_USER_ID, _SESSION_USERNAME):
-        if key in st.session_state:
-            del st.session_state[key]
+    st.session_state.clear()
 
 
 # ============================================================
