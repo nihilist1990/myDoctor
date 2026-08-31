@@ -58,7 +58,7 @@ st.divider()
 
 st.subheader("最近医疗记录")
 if not records:
-    st.info("暂无医疗记录。请前往“医疗记录”页面添加。")
+    st.info("暂无医疗记录。请前往“我的健康”页面添加。")
 else:
     for record in records[:5]:
         with st.container(border=True):

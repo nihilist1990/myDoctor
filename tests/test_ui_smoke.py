@@ -69,13 +69,26 @@ def test_main_app_shows_product_name_and_medical_warning(
     assert len(app.warning) >= 1
 
 
+def _select_tab(app: AppTest, label: str) -> None:
+    """确认页面中存在指定标签的 st.tab。
+
+    Streamlit 1.45 起,AppTest 里的 Tab 对象不再提供 ``select()``;
+    而且所有 tab 内的控件在 ``app.run()`` 后都会被渲染并挂到
+    ``app.<widget_type>`` 上,无需"激活" tab 即可交互。这里保留对 tab
+    标签的断言,以免页面改名后测试"测了个寂寞"。
+    """
+    available = [getattr(t, "label", "") for t in getattr(app, "tabs", [])]
+    assert label in available, f"没有找到标签页 {label!r},当前: {available}"
+
+
 def test_profile_form_can_save_to_isolated_database(
     page_test_factory: Callable[[str | Path], AppTest],
     logged_in_user: dict,
 ) -> None:
     """填写档案并提交，验证 UI 提示和临时数据库中的实际结果。"""
-    app = page_test_factory("pages/5_我的档案.py").run()
-    _assert_no_exception(app, "我的档案")
+    app = page_test_factory("pages/3_我的健康.py").run()
+    _assert_no_exception(app, "我的健康")
+    _select_tab(app, "📋 健康档案")
 
     _find_widget(app.text_input, "姓名/昵称").set_value("UI 测试用户")
     _find_widget(app.number_input, "年龄").set_value(30)
@@ -83,7 +96,7 @@ def test_profile_form_can_save_to_isolated_database(
     _find_widget(app.button, "保存档案").click()
     app.run()
 
-    _assert_no_exception(app, "我的档案-保存")
+    _assert_no_exception(app, "我的健康-保存")
     assert "健康档案已保存。" in _all_text(app.success)
 
     from services.profile_service import get_profile
@@ -94,62 +107,94 @@ def test_profile_form_can_save_to_isolated_database(
     assert profile["gender"] == "其他/不便透露"
 
 
-def test_fitness_form_uses_mock_plan_generator(
+def test_plan_generator_submits_comprehensive_task(
     page_test_factory: Callable[[str | Path], AppTest],
     monkeypatch: pytest.MonkeyPatch,
+    logged_in_user: dict,
 ) -> None:
-    """提交健身表单但使用固定结果，保证测试不会产生真实 LLM 请求。"""
-    from services import fitness_service
+    """在统一'生成计划'页勾选领域并提交后,应创建 comprehensive 后台任务。
 
-    calls: list[dict[str, Any]] = []
+    页面 submit_task → 后台线程跑 plan_orchestrator → 待确认面板。
+    测试把后台线程换成同步执行,并 patch 编排器为假结果,不调真实 LLM。
+    """
+    from services import plan_orchestrator, plan_task_service
 
-    def fake_generate_plan_stream(
-        user_id: int, profile: dict[str, Any], request: dict[str, Any]
-    ):
-        """模拟流式生成器,产出与真实 service 一致的事件序列。
-
-        签名必须跟真 service 对齐(``user_id`` 在最前),否则页面传 uid 时会
-        静默错位——这正是多用户改造最怕的失败模式。
-        """
-        calls.append({"user_id": user_id, "profile": profile, "request": request})
-        yield ("step_start", "generate", 95, "AI 生成结构化健身计划")
-        yield ("step_done", "generate", 95, "AI 生成结构化健身计划", 0.0)
+    def fake_orchestrator_stream(*args, **kwargs):
+        yield ("step_start", "enrich", 5, "收集线索")
+        yield ("step_done", "enrich", 10, "完成", 0.0)
+        yield ("domain_start", "fitness", 20, "健身...")
+        yield (
+            "domain_done",
+            "fitness",
+            25,
+            "完成",
+            {
+                "ok": True,
+                "plan_text": "## UI 自动化测试计划\n每周进行低强度训练。",
+                "safety_notes": "如有疼痛请立即停止。",
+                "plan_json": {"goal": "减脂", "days": []},
+            },
+        )
         yield (
             "done",
             {
-                "goal": request["goal"],
-                "plan_text": "## UI 自动化测试计划\n每周进行低强度训练。",
-                "safety_notes": "如有疼痛请立即停止。",
-                "plan_json": {"goal": request["goal"], "days": []},
+                "ok": True,
+                "results": {
+                    "fitness": {
+                        "ok": True,
+                        "plan_text": "## UI 自动化测试计划\n每周进行低强度训练。",
+                        "safety_notes": "如有疼痛请立即停止。",
+                        "plan_json": {"goal": "减脂", "days": []},
+                    }
+                },
+                "cross_links": [],
             },
         )
 
-    monkeypatch.setattr(fitness_service, "generate_plan_stream", fake_generate_plan_stream)
+    monkeypatch.setattr(
+        plan_orchestrator, "generate_plan_stream", fake_orchestrator_stream
+    )
 
-    app = page_test_factory("pages/4_健身计划.py").run()
-    _assert_no_exception(app, "健身计划")
+    def _synchronous_start(task_id: int) -> None:
+        from storage.db import get_connection
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE plan_tasks SET status='running', "
+                "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (task_id,),
+            )
+        plan_task_service._running_task_ids.add(task_id)
+        plan_task_service._run_worker_safe(task_id)
 
-    _find_widget(app.selectbox, "训练目标").select("减脂")
-    _find_widget(app.slider, "每周可训练天数").set_value(4)
-    _find_widget(app.slider, "每次训练时长（分钟）").set_value(45)
-    _find_widget(app.button, "生成计划").click()
+    monkeypatch.setattr(plan_task_service, "start_task", _synchronous_start)
+
+    app = page_test_factory("pages/4_生成计划.py").run()
+    _assert_no_exception(app, "生成计划")
+
+    # 默认 rehab+diet 勾选,额外勾上健身;填场景后提交
+    for cb in app.checkbox:
+        if getattr(cb, "label", "") == "🏃 健身计划":
+            cb.check()
+    _find_widget(app.button, "🚀 生成计划").click()
     app.run()
+    app.run()  # st.rerun 后再次执行,应渲染待确认面板
 
-    _assert_no_exception(app, "健身计划-生成")
-    assert len(calls) == 1
-    assert calls[0]["request"]["goal"] == "减脂"
-    assert calls[0]["request"]["weekly_available_days"] == 4
-    assert calls[0]["request"]["session_duration_minutes"] == 45
+    _assert_no_exception(app, "生成计划-提交")
+
+    task = plan_task_service.get_active_task(logged_in_user["id"], "comprehensive")
+    assert task is not None and task["status"] == "succeeded"
     assert any("UI 自动化测试计划" in text for text in _all_text(app.markdown))
-    assert "如有疼痛请立即停止。" in _all_text(app.warning)
+    button_labels = [getattr(b, "label", "") for b in app.button]
+    assert any("确认保存" in label for label in button_labels), button_labels
 
 
 def test_medical_record_form_rejects_empty_required_fields(
     page_test_factory: Callable[[str | Path], AppTest],
 ) -> None:
     """空表单应在页面内提示错误，而不是进入 AI 解析。"""
-    app = page_test_factory("pages/3_医疗记录.py").run()
-    _assert_no_exception(app, "医疗记录")
+    app = page_test_factory("pages/3_我的健康.py").run()
+    _assert_no_exception(app, "我的健康")
+    _select_tab(app, "🗂️ 医疗记录")
 
     _find_widget(app.button, "解析并保存").click()
     app.run()
@@ -162,7 +207,7 @@ def test_data_deletion_requires_delete_confirmation(
     page_test_factory: Callable[[str | Path], AppTest],
 ) -> None:
     """危险删除按钮只在输入精确确认文本 DELETE 后才出现。"""
-    app = page_test_factory("pages/10_数据管理.py").run()
+    app = page_test_factory("pages/8_数据管理.py").run()
     _assert_no_exception(app, "数据管理")
 
     button_labels = [button.label for button in app.button]
@@ -215,9 +260,9 @@ def test_rehab_page_renders_history_with_saved_plan(
         },
     )
 
-    app = page_test_factory("pages/9_康复计划.py").run()
+    app = page_test_factory("pages/5_我的计划.py").run()
 
-    _assert_no_exception(app, "康复计划-历史")
+    _assert_no_exception(app, "我的计划-历史")
 
 
 def test_login_page_loads_for_anonymous_visitor(

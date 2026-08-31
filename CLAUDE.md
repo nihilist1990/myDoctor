@@ -44,7 +44,7 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 
 关键约定:
 
-- **切换 provider / 模型**:只改 `.env`,代码零改动。所有 chain 通过 `agents/llm.py::get_chat_model()` 拿模型,通过 `agents/retrieval/embeddings.py::get_embeddings()` 拿 embedding(embedding provider 独立于 LLM provider)。
+- **切换 provider / 模型**:只改 `.env`,代码零改动。所有 chain 通过 `agents/llm.py::get_chat_model()` 拿模型,通过 `agents/retrieval/embeddings.py::get_embeddings()` 拿 embedding(embedding provider 独立于 LLM provider)。视觉模型(VLM)同理走 `agents/llm.py::get_vision_model()`,独立的 `.env` 项 `ARK_VISION_MODEL`(视觉 endpoint id),用 `config/settings.py::is_vision_available()` 判断。
 - **结构化输出**:一律走 `agents/llm.py::invoke_structured(chain, ctx, output_name=...)`。LangChain 的 `with_structured_output` 在解析失败时返回 `None`,`invoke_structured` 会把它转成 `StructuredOutputEmptyError`,由 service 层 fallback 到占位方案。**不要直接 `chain.invoke(...).model_dump()`**。
 - **LLM 调用要走 `LogContext`**:`services/log_service.py` 提供的 `with` 上下文管理器,写入 `operation_logs` 表(耗时 / 状态 / 输入输出),供“操作日志”页面审计。新增 LLM 调用点必须补上。
 - **UI 数据库路径可被 monkeypatch**:测试通过 `monkeypatch.setattr(storage.db, "DB_PATH", tmp_path/...)` 隔离数据库,同时把 `is_embedding_available` 打成 `False`。所以 service 层里不要缓存 `DB_PATH`,每次读 `db.DB_PATH`。
@@ -64,7 +64,7 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 
 ## 跨领域编排(综合计划)
 
-`pages/12_综合计划.py` → `services/plan_orchestrator.py` + `services/context_enrichment.py`。
+`pages/4_生成计划.py`(统一计划入口,合并了原健身/饮食/康复/体态/综合五个生成页)→ `services/plan_orchestrator.py` + `services/context_enrichment.py`,后台任务经 `services/plan_task_service.py` + `ui/plan_task_panel.py` 异步执行。
 
 - `enrich_context()`:纯数据(不调 LLM),从档案 / 医疗记录 / 已有计划中扫描康复、健身、饮食、体态线索,汇总注入到后续 prompt 的 `user_intent`。
 - `plan_orchestrator._determine_execution_order()`:按依赖排序 → `rehab → diet → fitness`,`posture` 独立。前序 domain 的 `findings` 通过 `extra_context` 传给下一个 domain(比如 rehab 输出“抗炎/subacute” → diet 自动生成抗炎饮食 → fitness 自动规避跑跳)。
@@ -82,8 +82,8 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 ## 存储
 
 - 单文件 SQLite:`data/mydoctor.db`,启动时 `storage/db.py::init_db()` 幂等建表,`_ensure_columns()` 幂等加列。**不要写破坏性 migration**,加字段直接扩 `_ensure_columns()`。
-- 主表:`user_profiles`(24 字段) / `medical_records` / `fitness_plans` / `diet_plans` / `rehab_plans` / `posture_plans` / `pending_proposals` / `rehab_plan_feedback` / `operation_logs`。
-- 数据管理页面(`pages/10_数据管理.py`)提供分区导出 JSON + 分区删除(需输入 `DELETE` 确认),对应个保法“可携带 / 可删除”要求,新增数据表时记得在这里补分区。
+- 主表:`users` / `user_profiles`(24 字段) / `medical_records` / `fitness_plans` / `diet_plans` / `rehab_plans` / `posture_plans` / `pending_proposals` / `rehab_plan_feedback` / `plan_tasks` / `operation_logs`。业务表均带 `user_id` 外键做租户隔离。
+- 数据管理页面(`pages/8_数据管理.py`)提供分区导出 JSON + 分区删除(需输入 `DELETE` 确认),对应个保法“可携带 / 可删除”要求,新增数据表时记得在这里补分区。
 
 ## v2 / 移动化
 

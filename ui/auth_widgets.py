@@ -29,7 +29,7 @@ def render_sidebar_user() -> None:
         col1, col2 = st.columns(2)
         with col1:
             if st.button("账户设置", key="_sidebar_account_settings"):
-                st.switch_page("pages/14_账户设置.py")
+                st.switch_page("pages/10_账户设置.py")
         with col2:
             if st.button("退出登录", key="_sidebar_logout"):
                 auth_service.logout()

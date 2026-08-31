@@ -20,7 +20,7 @@ SQLite (持久化存储)
 
 ### 功能 1: 档案录入与编辑
 
-**文件**: [pages/5_我的档案.py](pages/5_我的档案.py) → [services/profile_service.py](services/profile_service.py) → [storage/db.py](storage/db.py)
+**文件**: [pages/3_我的健康.py](pages/3_我的健康.py) → [services/profile_service.py](services/profile_service.py) → [storage/db.py](storage/db.py)
 
 **动作流程**:
 1. 用户通过表单填写基础信息、医疗信息、健身信息、偏好
@@ -36,7 +36,7 @@ SQLite (持久化存储)
 
 ### 功能 2: 医疗记录增删查
 
-**文件**: [pages/3_医疗记录.py](pages/3_医疗记录.py) → [services/record_service.py](services/record_service.py) → [storage/db.py](storage/db.py)
+**文件**: [pages/3_我的健康.py](pages/3_我的健康.py) → [services/record_service.py](services/record_service.py) → [storage/db.py](storage/db.py)
 
 **动作流程**:
 1. 用户选择记录类型、填写标题、日期、粘贴原始文本
@@ -224,7 +224,7 @@ SQLite (持久化存储)
 
 ### 功能 18: 健身计划生成与保存
 
-**文件**: [pages/4_健身计划.py](pages/4_健身计划.py) → [services/fitness_service.py](services/fitness_service.py) → [agents/chains/fitness_plan_chain.py](agents/chains/fitness_plan_chain.py)
+**文件**: [pages/4_生成计划.py](pages/4_生成计划.py) → [services/fitness_service.py](services/fitness_service.py) → [agents/chains/fitness_plan_chain.py](agents/chains/fitness_plan_chain.py)
 
 **动作流程**:
 1. 用户选择目标、每周天数、时长、器械、限制
@@ -240,7 +240,7 @@ SQLite (持久化存储)
 
 ### 功能 19: 饮食计划生成与保存
 
-**文件**: [pages/8_饮食计划.py](pages/8_饮食计划.py) → [services/diet_service.py](services/diet_service.py) → [agents/chains/diet_plan_chain.py](agents/chains/diet_plan_chain.py)
+**文件**: [pages/4_生成计划.py](pages/4_生成计划.py) → [services/diet_service.py](services/diet_service.py) → [agents/chains/diet_plan_chain.py](agents/chains/diet_plan_chain.py)
 
 **动作流程**:
 1. 页面加载时自动展示档案依据快照（慢性病/过敏/用药/偏好等）
@@ -269,7 +269,7 @@ SQLite (持久化存储)
 
 ### 功能 21: 康复计划生成与保存
 
-**文件**: [pages/9_康复计划.py](pages/9_康复计划.py) → [services/rehab_service.py](services/rehab_service.py) → [agents/chains/rehab_plan_chain.py](agents/chains/rehab_plan_chain.py)
+**文件**: [pages/4_生成计划.py](pages/4_生成计划.py) → [services/rehab_service.py](services/rehab_service.py) → [agents/chains/rehab_plan_chain.py](agents/chains/rehab_plan_chain.py)
 
 **完整流程**:
 1. `detect_rehab_evidence()` — 从档案/医疗记录/临时场景检测康复依据
@@ -309,7 +309,7 @@ SQLite (持久化存储)
 
 ### 功能 24: 康复计划执行反馈
 
-**文件**: [services/rehab_feedback_service.py](services/rehab_feedback_service.py) → [pages/9_康复计划.py](pages/9_康复计划.py)
+**文件**: [services/rehab_feedback_service.py](services/rehab_feedback_service.py) → [ui/rehab_feedback_panel.py](ui/rehab_feedback_panel.py) → [pages/5_我的计划.py](pages/5_我的计划.py)
 
 **动作流程**:
 1. 用户对每个动作录入反馈（完成/疼痛评分/肿胀/难度/备注）
@@ -326,7 +326,7 @@ SQLite (持久化存储)
 
 ### 功能 25: 反馈趋势可视化
 
-**文件**: [pages/9_康复计划.py](pages/9_康复计划.py) → `st.line_chart`
+**文件**: [pages/5_我的计划.py](pages/5_我的计划.py) → [ui/rehab_feedback_panel.py](ui/rehab_feedback_panel.py) → `st.line_chart`
 
 **动作流程**:
 1. 收集所有反馈中的疼痛评分和时间戳
@@ -336,7 +336,7 @@ SQLite (持久化存储)
 
 ### 功能 26: 反馈顾问面板
 
-**文件**: [pages/9_康复计划.py](pages/9_康复计划.py) → `analyze_plan_feedback()`
+**文件**: [pages/5_我的计划.py](pages/5_我的计划.py) → [ui/rehab_feedback_panel.py](ui/rehab_feedback_panel.py) → `analyze_plan_feedback()`
 
 **动作流程**:
 1. 在反馈历史区展示趋势分析结果
@@ -351,7 +351,7 @@ SQLite (持久化存储)
 
 ### 功能 27: 体态调整方案生成与保存
 
-**文件**: [pages/11_体态调整.py](pages/11_体态调整.py) → [services/posture_service.py](services/posture_service.py) → [agents/chains/posture_plan_chain.py](agents/chains/posture_plan_chain.py)
+**文件**: [pages/4_生成计划.py](pages/4_生成计划.py) → [services/posture_service.py](services/posture_service.py) → [agents/chains/posture_plan_chain.py](agents/chains/posture_plan_chain.py)
 
 **动作流程**:
 1. 用户选择体态问题（头前引/含胸驼背）+ 训练强度（gentle/standard/challenge）
@@ -407,7 +407,7 @@ SQLite (持久化存储)
 
 ### 功能 31: 数据导出与删除
 
-**文件**: [pages/10_数据管理.py](pages/10_数据管理.py) → [services/data_management_service.py](services/data_management_service.py)
+**文件**: [pages/8_数据管理.py](pages/8_数据管理.py) → [services/data_management_service.py](services/data_management_service.py)
 
 **动作流程**:
 1. `get_data_overview()` 统计各表数据量
@@ -418,7 +418,7 @@ SQLite (持久化存储)
 
 ### 功能 32: AI 提议历史
 
-**文件**: [pages/7_提议历史.py](pages/7_提议历史.py) → [services/proposal_service.py](services/proposal_service.py)
+**文件**: [pages/6_提议历史.py](pages/6_提议历史.py) → [services/proposal_service.py](services/proposal_service.py)
 
 **动作流程**:
 1. 按状态筛选（全部/pending/accepted/rejected）
@@ -562,7 +562,7 @@ Fitness Agent 读取 findings：
 
 ### 功能 46: 综合计划页面
 
-**文件**: [pages/12_综合计划.py](pages/12_综合计划.py)
+**文件**: [pages/4_生成计划.py](pages/4_生成计划.py) → [services/plan_orchestrator.py](services/plan_orchestrator.py) + [services/plan_task_service.py](services/plan_task_service.py)
 
 **动作流程**:
 1. 用户勾选要创建的计划类型（康复/饮食/健身/体态）
@@ -586,3 +586,36 @@ Fitness Agent 读取 findings：
   ↓
 🧠 跨领域上下文（调试用）
 ```
+
+### 功能 47: 体态照片评估（VLM ⇄ LLM 多轮人机研判）
+
+**文件**: [pages/3_我的健康.py](pages/3_我的健康.py)（"体态评估"tab）→ [ui/posture_assessment_widget.py](ui/posture_assessment_widget.py) → [services/posture_assessment_service.py](services/posture_assessment_service.py) → [agents/chains/posture_assessment_chain.py](agents/chains/posture_assessment_chain.py)
+
+**隐私与权力边界**:
+- 原图不落盘、不进 DB;Pillow 内存删 EXIF（含 GPS）+ 长边 1024 + JPEG85 后才出网（[services/image_preprocess.py](services/image_preprocess.py)）。
+- 首次使用两道同意闸:照片传第三方视觉模型 + 衣着与准确性声明。
+- AI 只摆嫌疑/证据,**用户手动勾选确认**后才落库;AI 不确诊。
+- 视觉模型（`ARK_VISION_MODEL`）与文本模型独立;未配置时该 tab 安静禁用。
+
+**多轮人机回环状态机**:
+```text
+三张预处理图
+  → VLM 客观描述（只记录可见事实、衣着状态、客观体征,不诊断）
+  → LLM 结合档案+病史+问答研判,三选一:
+      ask_user   向用户提一个澄清问题（惯用手/外伤/疼痛…,不硬编码表单）
+      vlm_focus  让 VLM 带具体问题再看一次同批图（≤2 次）
+      draft      出评估草案
+  → 硬护栏:总轮次 ≤6、复查 ≤2、到顶强制保守草案
+  → 红灯（VLM 客观体征 OR LLM 研判）立即终止,不推荐训练、不预填强度
+  → 用户勾选确认 → 落 posture_assessments（结构化结论 + transcript,无图）
+```
+
+**左右不对称建模**:与体态 condition（闭集 5 个,新增"高低肩"）平级的 `asymmetry_findings`,
+按 `likely_cause` 五分类确定性路由:
+- `normal_handedness` 不注入训练指令;
+- `training_imbalance` → 健身单侧加量弱侧（[fitness_rule_engine.derive_asymmetry_guidance](services/fitness_rule_engine.py)）;
+- `post_surgical_or_injury` → 谨慎加载、协调康复;
+- `medical_concern` → 红灯就医;
+- `indeterminate`（衣着遮挡）→ 不作依据。衣着 loose/covered 时后端强制降级,不靠模型自觉。
+
+**计划接入**: `enrich_context()` 读最近一条已确认评估注入;体态生成预填确认的 condition;健身单侧指令进 prompt;transcript 作灵活上下文。Agent 可通过只读工具 `get_latest_posture_assessment_tool` 引用结论。数据管理页支持导出/删除该分区。

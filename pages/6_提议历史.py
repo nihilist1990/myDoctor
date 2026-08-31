@@ -128,7 +128,7 @@ def _render_proposal_card(proposal: dict, key_prefix: str) -> None:
                         if result.get("from_status") == "accepted":
                             st.warning(
                                 "提示:还原只把状态改回 pending,**不会自动从档案中撤销**当时合并的值。"
-                                "如需修改档案,请前往'我的档案'页面手动操作。"
+                                "如需修改档案,请前往'我的健康'页面手动操作。"
                             )
                         st.rerun()
                     else:
