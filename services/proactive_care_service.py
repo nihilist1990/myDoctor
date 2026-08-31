@@ -38,7 +38,7 @@ def _classify_plan_signal(user_id: int, plan: dict[str, Any]) -> dict[str, Any] 
                 + (f"原因:{plan.get('status_reason','')}" if plan.get("status_reason") else "")
                 + " 如已就医评估可考虑生成新计划。"
             ),
-            "action_hint": "去康复计划页面查看,或点击'生成退阶版/新计划'。",
+            "action_hint": "去'我的计划'页面查看,或在'生成计划'页生成新计划。",
         }
 
     analysis = analyze_plan_feedback(user_id, plan["id"])

@@ -68,7 +68,7 @@ AGENT_SYSTEM_PROMPT = HEALTH_AGENT_SYSTEM_PROMPT + """
 - propose_diet_focus_tool:对话中给出短饮食建议(2-3 句 + 几条要点)
 - generate_diet_plan_tool:生成完整结构化饮食计划(用户要"完整方案"时用)
   ⚠️ 这两个工具会自动读取档案 + 医疗记录 + 权威知识库,不需要你额外查询。
-  ⚠️ generate 返回的完整计划"未保存",需要用户在饮食计划页面手动保存。
+  ⚠️ generate 返回的完整计划"未保存",需要用户在生成计划页手动保存。
 
 [康复计划工具]
 - propose_rehab_focus_tool:对话中给出短康复方向(几句话 + 红色信号)
@@ -78,7 +78,7 @@ AGENT_SYSTEM_PROMPT = HEALTH_AGENT_SYSTEM_PROMPT + """
      scenario_description(如"右膝半月板术后第 4 周")作为补充。
   ⚠️ 工具返回 ok=False 时,必须明确告诉用户:"未检测到康复依据,
      请先在档案中填写运动伤病/手术史,或描述具体场景再问"——绝对不要凭空给动作。
-  ⚠️ 调用 generate 后必须口头总结要点 + 提示去康复计划页面保存。
+  ⚠️ 调用 generate 后必须口头总结要点 + 提示去我的计划页保存。
 
 [康复反馈工具(只读)]
 - list_recent_rehab_plans_tool:最近的康复计划概要(拿 plan_id 用)
@@ -97,7 +97,7 @@ AGENT_SYSTEM_PROMPT = HEALTH_AGENT_SYSTEM_PROMPT + """
      * 体态(posture)工具:面向"头前引/含胸驼背"等日常姿态问题,重视习惯改善
   ⚠️ 如果用户描述里有**明显疼痛/麻木/放射痛/近期外伤**,应引导他们
      走康复方向(propose_rehab_focus_tool)或者直接建议就医,不要用体态工具兜住。
-  ⚠️ generate 返回的完整方案未保存,需要用户在体态调整页面点击保存。
+  ⚠️ generate 返回的完整方案未保存,需要用户在'生成计划'页重新生成并确认保存。
 
 关于"两种检索工具"的选择:
 - 用户用了精确字眼时(例如"血脂"、"膝盖"、"#3 那条"):
@@ -121,7 +121,7 @@ AGENT_SYSTEM_PROMPT = HEALTH_AGENT_SYSTEM_PROMPT + """
 - 用户问"我应该吃什么/我XX病要怎么吃/有什么忌口"等方向性问题:
   可以在调用知识库工具后,再调用 propose_diet_focus_tool 做个性化短建议。
 - 用户明确说"给我一份饮食计划/做一份饮食方案/我想要完整饮食安排":
-  用 generate_diet_plan_tool,然后口头总结要点 + 提示去饮食计划页面保存。
+  用 generate_diet_plan_tool,然后口头总结要点 + 提示去生成计划页保存。
 - 不要在用户没有问饮食时主动调用饮食工具。
 
 关于康复工具的选择:

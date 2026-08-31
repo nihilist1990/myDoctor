@@ -82,7 +82,7 @@ def get_user_profile_tool(config: RunnableConfig) -> str:
     # 过滤掉空字段,减少 LLM 看到的噪音
     cleaned = {k: v for k, v in profile.items() if v not in (None, "", 0)}
     if not cleaned:
-        return _to_json({"warning": "用户尚未填写健康档案,请提示用户去'我的档案'页面填写。"})
+        return _to_json({"warning": "用户尚未填写健康档案,请提示用户去'我的健康'页面填写。"})
     return _to_json(cleaned)
 
 
@@ -267,6 +267,55 @@ def get_medical_record_detail_tool(
     return _to_json(record)
 
 
+@tool
+def get_latest_posture_assessment_tool(*, config: RunnableConfig) -> str:
+    """获取用户最近一次体态照片评估的结论(已确认的体态问题与左右不对称)。
+
+    使用场景:
+    - 用户问"我上次体态评估结果怎么样""我有高低肩吗""我哪边弱"
+    - 生成或讨论健身/体态计划时,引用最近一次体态评估作为依据
+
+    注意:
+    - 只返回用户在评估页**手动确认**过的结论;未确认项不作为依据。
+    - 若最近一条评估没有任何确认项,视为当前无确认体态问题(不回退更旧的记录)。
+    - 评估本身在"我的健康 → 体态评估"页完成(聊天框不能发图)。
+
+    返回:JSON 字符串;无评估时返回 has_assessment=false。
+    """
+    uid = _uid_from_config(config)
+    from services.posture_assessment_service import get_latest_confirmed_context
+    from services.posture_protocol_service import get_protocol
+
+    ctx = get_latest_confirmed_context(uid)
+    if not ctx:
+        return _to_json(
+            {
+                "has_assessment": False,
+                "message": "暂无已确认的体态评估,或最近一次评估没有确认任何问题。",
+            }
+        )
+
+    conditions = [
+        {
+            "condition": c,
+            "name_zh": (get_protocol(c) or {}).get("condition_name_zh", c),
+        }
+        for c in ctx.get("confirmed_conditions", [])
+    ]
+    return _to_json(
+        {
+            "has_assessment": True,
+            "assessment_id": ctx.get("assessment_id"),
+            "assessed_at": ctx.get("created_at"),
+            "needs_medical_attention": ctx.get("needs_medical_attention", False),
+            "concerns": ctx.get("concerns", []),
+            "confirmed_conditions": conditions,
+            "confirmed_asymmetry": ctx.get("confirmed_asymmetry", []),
+            "summary": ctx.get("draft_summary", ""),
+        }
+    )
+
+
 # 暴露给 Agent 的工具列表
 READONLY_TOOLS = [
     get_user_profile_tool,
@@ -274,4 +323,5 @@ READONLY_TOOLS = [
     search_medical_records_tool,
     semantic_search_medical_records_tool,
     get_medical_record_detail_tool,
+    get_latest_posture_assessment_tool,
 ]

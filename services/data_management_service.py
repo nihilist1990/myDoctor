@@ -53,6 +53,9 @@ def get_data_overview(user_id: int) -> dict[str, int | bool]:
         rehab_count = conn.execute(
             "SELECT COUNT(*) FROM rehab_plans WHERE user_id = ?", (user_id,)
         ).fetchone()[0]
+        posture_assessment_count = conn.execute(
+            "SELECT COUNT(*) FROM posture_assessments WHERE user_id = ?", (user_id,)
+        ).fetchone()[0]
 
     all_proposals = list_proposals_by_status(user_id, None)
     return {
@@ -61,6 +64,7 @@ def get_data_overview(user_id: int) -> dict[str, int | bool]:
         "fitness_plans": len(list_fitness_plans(user_id)),
         "diet_plans": len(list_diet_plans(user_id)),
         "rehab_plans": int(rehab_count),
+        "posture_assessments": int(posture_assessment_count),
         "proposals": len(all_proposals),
     }
 
@@ -69,7 +73,8 @@ def get_data_overview(user_id: int) -> dict[str, int | bool]:
 # 不接用户输入,但仍做白名单校验避免未来误用导致 SQL 注入。
 _ALLOWED_TABLES = frozenset({
     "medical_records", "fitness_plans", "diet_plans", "rehab_plans",
-    "posture_plans", "pending_proposals", "rehab_plan_feedback",
+    "posture_plans", "posture_assessments", "pending_proposals",
+    "rehab_plan_feedback", "plan_tasks",
 })
 
 
@@ -98,8 +103,10 @@ def build_export_payload(user_id: int) -> dict[str, Any]:
         "diet_plans": _fetch_all("diet_plans", user_id),
         "rehab_plans": _fetch_all("rehab_plans", user_id),
         "posture_plans": _fetch_all("posture_plans", user_id),
+        "posture_assessments": _fetch_all("posture_assessments", user_id),
         "pending_proposals": _fetch_all("pending_proposals", user_id),
         "rehab_plan_feedback": _fetch_all("rehab_plan_feedback", user_id),
+        "plan_tasks": _fetch_all("plan_tasks", user_id),
     }
 
 
@@ -140,6 +147,12 @@ def clear_medical_records(user_id: int) -> None:
         pass
 
 
+def clear_plan_tasks(user_id: int) -> None:
+    """删除当前用户的计划生成任务记录(含待确认/历史)。"""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM plan_tasks WHERE user_id = ?", (user_id,))
+
+
 def clear_plans(user_id: int) -> None:
     """删除当前用户的所有健身/饮食/康复/体态计划。"""
     with get_connection() as conn:
@@ -150,6 +163,7 @@ def clear_plans(user_id: int) -> None:
         conn.execute(
             "DELETE FROM rehab_plan_feedback WHERE user_id = ?", (user_id,)
         )
+    clear_plan_tasks(user_id)
 
 
 def clear_proposals(user_id: int) -> None:
@@ -157,6 +171,18 @@ def clear_proposals(user_id: int) -> None:
     with get_connection() as conn:
         conn.execute(
             "DELETE FROM pending_proposals WHERE user_id = ?", (user_id,)
+        )
+
+
+def clear_posture_assessments(user_id: int) -> None:
+    """删除当前用户的所有体态照片评估记录。
+
+    评估不进向量库(只存结构化文本),所以这里删表即可,无需清理 chroma。
+    原图从不落盘,不存在图片残留。
+    """
+    with get_connection() as conn:
+        conn.execute(
+            "DELETE FROM posture_assessments WHERE user_id = ?", (user_id,)
         )
 
 
@@ -169,3 +195,4 @@ def clear_all_user_data(user_id: int) -> None:
     clear_medical_records(user_id)
     clear_plans(user_id)
     clear_proposals(user_id)
+    clear_posture_assessments(user_id)

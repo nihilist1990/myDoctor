@@ -16,6 +16,9 @@ import time
 from typing import Any
 
 from services.context_enrichment import enrich_context, format_extra_context_for_prompt
+from services.health_context import build_health_context
+from services.plan_registry import run_stream as run_domain_stream
+from services.plan_request import PlanRequest
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +87,8 @@ def _plan_stream(
     yield ("step_start", "enrich", 5, "收集跨领域线索...")
     t0 = time.perf_counter()
     extra_context = enrich_context(user_id, target_domains=selected_domains)
+    # 构建一次权威健康上下文(含手术/伤病派生的安全约束),所有领域共享
+    health = build_health_context(user_id, scenario=scenario_description)
     yield ("step_done", "enrich", 10, "跨领域线索收集完成", time.perf_counter() - t0)
 
     context_text = format_extra_context_for_prompt(extra_context)
@@ -106,14 +111,21 @@ def _plan_stream(
         dep_text = _build_findings_summary(all_findings).get(domain, "")
         domain_extra = f"{context_text}\n{dep_text}".strip() if dep_text else context_text
 
+        # 跨领域线索 + 用户诉求统一拼进 user_intent,所有领域都能拿到
+        merged_intent = user_intent.strip()
+        if domain_extra:
+            merged_intent = f"{merged_intent}\n\n[跨领域上下文]\n{domain_extra}".strip()
+
+        req = PlanRequest(
+            user_id=user_id,
+            domain=domain,
+            health=health,
+            scenario=scenario_description,
+            user_intent=merged_intent,
+        )
+
         try:
-            result = _run_domain_agent(
-                user_id=user_id,
-                domain=domain,
-                scenario_description=scenario_description,
-                user_intent=user_intent,
-                extra_context=domain_extra,
-            )
+            result = _consume_domain_stream(req)
             all_results[domain] = result
             all_findings[domain] = {"details": _extract_findings_from_result(domain, result)}
             yield ("domain_done", domain, pct + 5, f"{domain_label}计划生成完成", result)
@@ -138,71 +150,18 @@ def _plan_stream(
     })
 
 
-def _run_domain_agent(
-    user_id: int,
-    domain: str,
-    scenario_description: str,
-    user_intent: str,
-    extra_context: str,
-) -> dict[str, Any]:
-    """调用对应领域的 Service 生成计划。
+def _consume_domain_stream(req: PlanRequest) -> dict[str, Any]:
+    """跑完某个领域的 stream,返回归一化后的 done payload。
 
-    如果生成失败,返回 {"ok": False, "reason": ...},不影响其他领域。
+    领域内部的 step_* 进度事件在此被消费但不向上转发——编排器只发
+    domain_start/domain_done 级别的粗粒度进度。这与原 _run_domain_agent
+    同步调用的行为一致。
     """
-    from services.rehab_service import generate_plan as generate_rehab
-    from services.diet_service import generate_plan as generate_diet
-    from services.fitness_service import generate_plan as generate_fitness
-    from services.posture_service import generate_plan as generate_posture
-
-    full_intent = user_intent.strip()
-    if extra_context:
-        full_intent = f"{user_intent}\n\n[跨领域上下文]\n{extra_context}".strip()
-
-    if domain == "rehab":
-        return generate_rehab(
-            user_id,
-            scenario_description=scenario_description,
-            user_intent=full_intent,
-        )
-    if domain == "diet":
-        result = generate_diet(user_id, user_intent=full_intent)
-        # 兼容 diet 返回格式
-        return {
-            "ok": True,
-            "plan_text": result.get("plan_text", ""),
-            "plan_json": result.get("plan_json", {}),
-            "safety_notes": result.get("safety_notes", ""),
-        }
-    if domain == "fitness":
-        from services.profile_service import get_profile
-        profile = get_profile(user_id)
-        options = {
-            "goal": user_intent or profile.get("fitness_goal", ""),
-            "injuries": profile.get("injuries", ""),
-        }
-        result = generate_fitness(user_id, profile, options)
-        return {
-            "ok": True,
-            "plan_text": result.get("plan_text", ""),
-            "plan_json": result.get("plan_json", {}),
-            "safety_notes": result.get("safety_notes", ""),
-        }
-    if domain == "posture":
-        from services.posture_service import list_available_conditions
-        conditions = list_available_conditions()
-        if conditions:
-            cond = conditions[0]["condition"]
-        else:
-            cond = "forward_head_posture"
-        result = generate_posture(user_id, condition=cond, user_intent=full_intent)
-        return {
-            "ok": result.get("ok", False),
-            "plan_text": result.get("plan_text", ""),
-            "plan_json": result.get("plan_json", {}),
-            "safety_notes": result.get("safety_notes", ""),
-        }
-
-    return {"ok": False, "reason": f"未知领域: {domain}"}
+    final: dict[str, Any] | None = None
+    for event in run_domain_stream(req):
+        if event[0] == "done":
+            final = event[1]
+    return final or {"ok": False, "reason": f"{req.domain} 未返回结果"}
 
 
 def _extract_findings_from_result(domain: str, result: dict) -> list[str]:
