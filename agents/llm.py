@@ -27,6 +27,7 @@ from config.settings import (
     get_ark_max_tokens,
     get_ark_model,
     get_ark_timeout,
+    get_ark_vision_model,
     get_deepseek_api_key,
     get_deepseek_base_url,
     get_deepseek_model,
@@ -153,3 +154,44 @@ def get_chat_model() -> Any:
         )
 
     raise RuntimeError(f"未知的 LLM_PROVIDER: {provider}")
+
+
+@lru_cache(maxsize=1)
+def get_vision_model() -> Any:
+    """根据配置返回一个用于多模态(图片)理解的 ChatModel 实例(单例)。
+
+    与文本模型解耦:
+    - 视觉模型有独立的 endpoint id(ARK_VISION_MODEL),不能复用 ARK_MODEL;
+    - 复用同一个 ARK_API_KEY / ARK_BASE_URL(方舟视觉模型走同一套 OpenAI 兼容接口);
+    - 温度设低(0.2),因为体态评估要求客观、稳定的描述,不希望发散。
+
+    调用前应先用 config.settings.is_vision_available() 判断,未配置时
+    此函数会抛错,让上层不要静默用文本模型顶替。
+    """
+    provider = get_llm_provider()
+    if provider != "ark":
+        raise RuntimeError(
+            f"视觉模型当前仅支持 ark provider,当前 LLM_PROVIDER={provider}。"
+        )
+
+    from langchain_openai import ChatOpenAI
+
+    api_key = get_ark_api_key()
+    model = get_ark_vision_model()
+    if not api_key:
+        raise RuntimeError("未配置 ARK_API_KEY,无法初始化视觉模型。")
+    if not model:
+        raise RuntimeError(
+            "未配置 ARK_VISION_MODEL(方舟的视觉理解 endpoint id,形如 ep-xxxxx)。"
+        )
+
+    return ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        base_url=get_ark_base_url(),
+        temperature=0.2,
+        timeout=get_ark_timeout(),
+        max_retries=1,
+        # 视觉描述输出量适中,4096 足够;刻意比文本模型低,避免图片+长输出双重成本
+        max_tokens=4096,
+    )

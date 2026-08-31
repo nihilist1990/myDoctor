@@ -118,21 +118,21 @@ class FitnessPlan(BaseModel):
 class MealPattern(BaseModel):
     """每日饮食的整体结构建议。"""
 
-    breakfast: str = Field(description="早餐建议(原则、推荐组合)")
-    lunch: str = Field(description="午餐建议")
-    dinner: str = Field(description="晚餐建议")
+    breakfast: str = Field(description="早餐建议(原则、推荐组合),≤30 字")
+    lunch: str = Field(description="午餐建议,≤30 字")
+    dinner: str = Field(description="晚餐建议,≤30 字")
     snacks: str = Field(
         default="",
-        description="加餐/零食建议,无需加餐时可留空",
+        description="加餐/零食建议,≤30 字,无需加餐时可留空",
     )
 
 
 class FoodGuidance(BaseModel):
     """单条食物建议(推荐或避免)。"""
 
-    food: str = Field(description="食物或食材名,例如 '深海鱼'、'酒精'")
+    food: str = Field(description="食物或食材名,例如 '深海鱼'、'酒精',≤15 字")
     reason: str = Field(
-        description="选择/规避的原因,要尽量说明依据来自档案/记录的哪些字段"
+        description="选择/规避的原因,要说明依据来自档案/记录的哪些字段,≤30 字"
     )
     severity: Literal["low", "medium", "high"] = Field(
         default="low",
@@ -153,41 +153,41 @@ class DietPlan(BaseModel):
     """
 
     header_summary: str = Field(
-        description="1-2 句话的整体方向说明,例如 '以低 GI、低饱和脂肪的清淡饮食为主'"
+        description="1-2 句话的整体方向说明,≤40 字,例如 '以低 GI、低饱和脂肪的清淡饮食为主'"
     )
     daily_pattern: MealPattern = Field(
         description="每日饮食结构建议(早/午/晚/加餐)"
     )
     recommended_foods: list[FoodGuidance] = Field(
         default_factory=list,
-        description="重点推荐的食物/食材列表,每条说明原因",
+        description="重点推荐的食物/食材列表,4-6 条,每条说明原因",
     )
     avoid_foods: list[FoodGuidance] = Field(
         default_factory=list,
         description=(
-            "需要避免或限量的食物列表。"
+            "需要避免或限量的食物列表,4-6 条。"
             "严格要求:用户档案中的过敏物、与当前用药相互作用的食物,"
             "必须出现在这里且 severity 标为 'high'。"
         ),
     )
     key_nutrients: list[str] = Field(
         default_factory=list,
-        description="重点关注的营养素或饮食模式,例如 '可溶性纤维、Omega-3、控制钠摄入'",
+        description="重点关注的营养素或饮食模式,≤5 条每条 ≤20 字,例如 '可溶性纤维、Omega-3、控钠'",
     )
     portion_guidance: str = Field(
         default="",
-        description="分量/总热量参考(粗略即可,不替代营养师计算)",
+        description="分量/总热量参考,≤60 字(粗略即可,不替代营养师计算)",
     )
     safety_notes: str = Field(
         description=(
-            "安全提示。如有慢病、孕期、哺乳期、儿童、老年等场景,"
+            "安全提示,≤150 字。如有慢病、孕期、哺乳期、儿童、老年等场景,"
             "必须明确建议咨询医生或注册营养师。"
         )
     )
     evidence_basis: list[str] = Field(
         default_factory=list,
         description=(
-            "本计划的依据来源,逐条列出。例如:"
+            "本计划的依据来源,≤5 条每条 ≤25 字。例如:"
             "'过敏史: 青霉素';"
             "'2026-06 体检: 总胆固醇 6.2 偏高';"
             "'用户偏好: 不吃辣'。"
@@ -375,32 +375,261 @@ class PosturePlan(BaseModel):
     )
     principles: list[str] = Field(
         default_factory=list,
-        description="本次训练的总体原则,例如'习惯纠正为主、单次训练效果有限'",
+        description="本次训练的总体原则,3-5 条,每条 ≤25 字",
     )
     exercises: list[RehabExercise] = Field(
         default_factory=list,
-        description="本次建议的动作,必须从候选动作库中选,不要自创",
+        description="本次建议的动作,必须从候选动作库中选,不要自创;总数 4-6 个",
     )
     daily_advice: str = Field(
         default="",
-        description="融入日常习惯的建议,例如'屏幕高度调整、久坐每45分钟起身'",
+        description="融入日常习惯的建议,≤200 字,例如'屏幕高度调整、久坐每45分钟起身'",
     )
     red_flags: list[str] = Field(
         default_factory=list,
-        description="需要停止训练并就医的红色信号(至少 3 条)",
+        description="需要停止训练并就医的红色信号,3-5 条,每条 ≤20 字",
     )
     recommended_specialist: list[str] = Field(
         default_factory=list,
-        description="建议同时寻求的专业人士(例如物理治疗师/康复科)",
+        description="建议同时寻求的专业人士,1-2 项(例如物理治疗师/康复科)",
     )
     safety_notes: str = Field(
         description=(
-            "安全提示,必须包含:体态调整不构成医学诊断,若持续疼痛或神经症状请就医"
+            "安全提示,≤150 字,必须包含:体态调整不构成医学诊断,"
+            "若持续疼痛或神经症状请就医"
         )
     )
     evidence_basis: list[str] = Field(
         default_factory=list,
-        description="本计划依据来源",
+        description="本计划依据来源,≤5 条,每条 ≤25 字",
+    )
+
+
+# ============================================================
+# 体态照片评估(VLM 客观描述 ⇄ LLM 多轮研判 → 用户确认)
+# ============================================================
+
+# 本轮闭集的 5 个体态 condition id(与 protocol_library.json 的 condition 字段对齐)
+POSTURE_CONDITION = Literal[
+    "forward_head_posture",
+    "rounded_shoulder_kyphosis",
+    "anterior_pelvic_tilt",
+    "flat_foot_and_pronation",
+    "uneven_shoulders",
+]
+
+# VLM 对每个部位判断的衣着状态:skin=赤膊/贴身皮肤可见;fitted=紧身衣物;
+# loose=宽松衣物(维度差不可靠);covered=完全遮挡(无法判断)。
+CLOTHING_STATE = Literal["skin", "fitted", "loose", "covered", "unknown"]
+
+SIDE = Literal["left", "right", "bilateral", "unknown"]
+
+# 不对称的研判类别(LLM 结合病史给出,下游据此确定性路由):
+# - normal_handedness:惯用侧导致的轻度正常差异,不注入训练指令
+# - training_imbalance:训练不均,可安全纠正 → 健身单侧加量弱侧
+# - post_surgical_or_injury:与手术/旧伤相关 → 谨慎加载,协调康复
+# - medical_concern:疑似病变/神经症状 → 红灯就医
+# - indeterminate:证据不足(遮挡/照片不够)→ 不作依据
+ASYMMETRY_CAUSE = Literal[
+    "normal_handedness",
+    "training_imbalance",
+    "post_surgical_or_injury",
+    "medical_concern",
+    "indeterminate",
+]
+
+
+class BodyPartObservation(BaseModel):
+    """VLM 对单张视角下某个部位的客观描述。
+
+    VLM 只记录看得见的事实,不下诊断、不猜病因。判断不了就如实说无法判断。
+    """
+
+    view: Literal["front", "side", "back"] = Field(
+        description="该观察来自哪张照片:front=正面 / side=侧面 / back=背面"
+    )
+    body_part: str = Field(
+        description="身体部位,例如 head/neck/shoulder/chest/back/spine/pelvis/leg/foot"
+    )
+    clothing: CLOTHING_STATE = Field(
+        description="该部位的衣着状态。loose/covered 时不允许对维度/对称性下判断。"
+    )
+    neutral_description: str = Field(
+        description=(
+            "客观、中性的视觉描述,只说看到了什么(位置、形状、对称度、姿态),"
+            "不使用诊断性词汇,不给病因、不给建议。无法判断时明确写'无法判断'及原因。"
+        )
+    )
+    visible_concern_signs: list[str] = Field(
+        default_factory=list,
+        description=(
+            "客观可见、值得医学关注的体征,例如'脊柱明显侧凸','单侧明显肿胀',"
+            "'手术瘢痕','皮肤破损/瘀斑','单侧肌肉明显萎缩'。只描述看到的,不诊断。"
+        ),
+    )
+
+
+class VLMObservation(BaseModel):
+    """VLM 一次观察(首轮或 vlm_focus 复查)的结构化输出。"""
+
+    observations: list[BodyPartObservation] = Field(
+        default_factory=list,
+        description="对各视角各部位的客观观察列表,尽量覆盖颈/肩/胸/背/脊柱/骨盆/腿/足。",
+    )
+    global_concerns: list[str] = Field(
+        default_factory=list,
+        description="照片整体可见、可能需要医学关注的客观体征(不限部位)。",
+    )
+    photo_quality_note: str = Field(
+        default="",
+        description="对照片质量/角度/光线/衣着是否影响判断的说明,≤60 字",
+    )
+
+
+class ConditionSuspicion(BaseModel):
+    """LLM 对某个体态 condition 的研判(疑点 + 证据),最终由用户确认。"""
+
+    condition: POSTURE_CONDITION = Field(description="嫌疑的体态问题(闭集)")
+    confidence: float = Field(
+        description="0-1 的研判置信度,证据不足时给低分", ge=0.0, le=1.0
+    )
+    evidence: str = Field(
+        description=(
+            "研判依据:引用哪些 VLM 客观观察、档案病史或用户回答。"
+            "区分'照片可见'与'病史/用户自述',不要把推测说成事实。"
+        )
+    )
+    self_check_suggestion: str = Field(
+        default="",
+        description="给用户的简单自查建议(来自静态知识库 common_features/self_check),≤60 字",
+    )
+
+
+class AsymmetryFinding(BaseModel):
+    """左右形体/肌肉不对称研判。与 condition 平级,主要驱动健身单侧训练。"""
+
+    body_part: str = Field(
+        description="不对称部位,例如 chest/back/shoulder/arm/trap/calf"
+    )
+    larger_side: SIDE = Field(
+        default="unknown",
+        description="VLM 观察到维度更大的一侧;衣着遮挡无法判断时 unknown。",
+    )
+    magnitude: Literal["mild", "moderate", "severe", "unknown"] = Field(
+        default="unknown",
+        description="不对称程度的估计(非精确测量);无法判断时 unknown。",
+    )
+    visual_evidence: str = Field(
+        default="",
+        description="VLM 观察到的客观视觉依据,≤80 字",
+    )
+    clothing: CLOTHING_STATE = Field(
+        default="unknown",
+        description="该部位判断时的衣着状态;loose/covered 时 magnitude 必须为 unknown。",
+    )
+    likely_cause: ASYMMETRY_CAUSE = Field(
+        description="LLM 结合病史/用户回答研判的类别(决定下游动作)",
+    )
+    underdeveloped_side: SIDE = Field(
+        default="unknown",
+        description=(
+            "需要加量/训练的欠发达侧。larger_side 已知且 likely_cause=training_imbalance "
+            "时,取 larger_side 的对侧;其他情况按研判给,无法判断 unknown。"
+        ),
+    )
+    medical_concern: bool = Field(
+        default=False,
+        description="是否存在需要医学关注的迹象(突发萎缩/神经症状/肿胀等)。",
+    )
+    confidence: float = Field(
+        default=0.0, ge=0.0, le=1.0, description="本研判的置信度"
+    )
+    reason: str = Field(
+        default="",
+        description="为什么判为这个 likely_cause,引用病史/用户回答/观察,≤100 字",
+    )
+
+
+class DraftAssessment(BaseModel):
+    """LLM 多轮研判结束时给出的评估草案,交用户确认。"""
+
+    suspected_conditions: list[ConditionSuspicion] = Field(
+        default_factory=list,
+        description="嫌疑的体态问题列表(闭集),没有把握就不要硬凑",
+    )
+    asymmetry_findings: list[AsymmetryFinding] = Field(
+        default_factory=list,
+        description="左右不对称研判;没有可靠发现就留空",
+    )
+    needs_medical_attention: bool = Field(
+        default=False,
+        description=(
+            "是否需要医学关注:VLM 客观体征或病史提示严重问题时为 true。"
+            "true 时不推荐训练、不预填训练强度,只给就医提示。"
+        ),
+    )
+    concerns: list[str] = Field(
+        default_factory=list,
+        description="需要就医或谨慎的具体原因,逐条列出",
+    )
+    suggested_training_level: Literal["gentle", "standard", "challenge", "none"] = (
+        Field(
+            default="gentle",
+            description=(
+                "建议的体态训练强度。needs_medical_attention=true 时必须为 none;"
+                "其余默认 gentle,severe/证据不足时也只给 gentle。"
+            ),
+        )
+    )
+    summary: str = Field(
+        description="给用户看的 1-3 句客观总结:观察到什么、哪些需要确认、哪些建议就医",
+    )
+
+
+class LLMDecision(BaseModel):
+    """LLM 在每一轮研判中返回的决策(三选一, discriminated by action)。
+
+    LLM 充当调度者:信息够了就出 draft,不够就问用户,或让 VLM 再细看某个部位。
+    """
+
+    action: Literal["ask_user", "vlm_focus", "draft"] = Field(
+        description=(
+            "ask_user=向用户提一个澄清问题;"
+            "vlm_focus=让视觉模型带具体问题再看一次同样的照片;"
+            "draft=信息已足够,输出评估草案。"
+        )
+    )
+    question: str = Field(
+        default="",
+        description="action=ask_user 时:要问用户的问题(惯用手/哪边发力多/有无外伤手术/疼不疼等)。",
+    )
+    question_reason: str = Field(
+        default="",
+        description="action=ask_user 时:为什么问这个(说明它会影响什么判断),≤40 字",
+    )
+    options: list[str] = Field(
+        default_factory=list,
+        description="action=ask_user 时:可选的闭合选项(如 ['右撇子','左撇子','双手均衡']),便于用户快速作答;开放问题可留空。",
+    )
+    focus_body_part: str = Field(
+        default="",
+        description="action=vlm_focus 时:要 VLM 重点复查的部位",
+    )
+    focus_view: Literal["front", "side", "back"] = Field(
+        default="front",
+        description="action=vlm_focus 时:重点复查哪个视角",
+    )
+    focus_instruction: str = Field(
+        default="",
+        description="action=vlm_focus 时:具体让 VLM 看什么/对比什么(如'对比两侧肩峰高度、锁骨轮廓')",
+    )
+    focus_reason: str = Field(
+        default="",
+        description="action=vlm_focus 时:为什么要复查,≤40 字",
+    )
+    draft: DraftAssessment | None = Field(
+        default=None,
+        description="action=draft 时:评估草案;其他 action 时为 null",
     )
 
 

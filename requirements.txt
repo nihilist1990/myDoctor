@@ -8,6 +8,9 @@ langchain-core==0.3.78
 # 多用户:密码哈希(argon2id,OWASP 2024 推荐)
 argon2-cffi>=23.1.0
 
+# 体态照片评估:内存里删 EXIF / 压缩,不落地原图
+Pillow>=10.4.0
+
 # Agent 工作流
 langgraph==0.2.62
 

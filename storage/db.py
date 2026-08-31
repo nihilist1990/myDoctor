@@ -223,6 +223,52 @@ def init_db() -> None:
                 parent_id INTEGER,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
+
+            -- 计划生成任务:后台线程异步执行,成功后进入"待确认"(status=succeeded),
+            -- 用户在 UI 确认后才落库到各领域计划表。
+            -- status: pending / running / succeeded / failed / confirmed / discarded
+            -- 单领域任务 plan_type=fitness|diet|rehab|posture;综合任务 plan_type=comprehensive。
+            CREATE TABLE IF NOT EXISTS plan_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                plan_type TEXT NOT NULL,
+                title TEXT,
+                params_json TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                progress_pct INTEGER DEFAULT 0,
+                progress_message TEXT,
+                result_json TEXT,
+                error_message TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                finished_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_plan_tasks_user_status
+                ON plan_tasks(user_id, status);
+
+            -- 体态照片评估:三视角照片 → VLM 客观描述 ⇄ LLM 多轮研判 → 用户手动确认。
+            -- 原图不落盘、不进此表;只存结构化文本结论 + 研判过程记录。
+            -- draft_json:        LLM 最终研判(嫌疑 condition 闭集 + asymmetry_findings
+            --                    含 likely_cause 五分类 + needs_medical_attention/concerns)。
+            -- observation_json:  VLM 首轮 + 各次 vlm_focus 的客观描述与衣着状态。
+            -- confirmed_conditions_json / confirmed_asymmetry_json: 用户勾选确认的子集。
+            -- transcript_json:   多轮人机问答 + VLM 复查记录(灵活上下文)。
+            -- needs_medical_attention: 冗余布尔,便于快速过滤红灯评估。
+            CREATE TABLE IF NOT EXISTS posture_assessments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                needs_medical_attention INTEGER NOT NULL DEFAULT 0,
+                concerns_json TEXT,
+                observation_json TEXT,
+                draft_json TEXT,
+                confirmed_conditions_json TEXT,
+                confirmed_asymmetry_json TEXT,
+                transcript_json TEXT,
+                notes TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_posture_assessments_user
+                ON posture_assessments(user_id, created_at DESC);
             """
         )
         _ensure_columns(conn, "medical_records", _MEDICAL_RECORDS_NEW_COLUMNS)

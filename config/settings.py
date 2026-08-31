@@ -91,6 +91,16 @@ def get_ark_max_tokens() -> int:
 
 
 @lru_cache(maxsize=1)
+def get_ark_vision_model() -> str:
+    """方舟的视觉理解 endpoint id,形如 ep-xxxxx。
+
+    与文本 ARK_MODEL 独立:需要在方舟控制台单独创建一个"视觉理解"类型的
+    endpoint(例如 doubao-vision 系列)。未配置时体态拍照评估安静禁用。
+    """
+    return os.getenv("ARK_VISION_MODEL", "")
+
+
+@lru_cache(maxsize=1)
 def get_ark_embedding_model() -> str:
     """方舟的 embedding endpoint id,形如 ep-xxxxx。
 
@@ -181,6 +191,17 @@ def is_llm_available() -> bool:
         # 本地服务,仅判断 URL 是否非空,连通性失败留给运行时处理。
         return bool(get_ollama_base_url())
     return False
+
+
+def is_vision_available() -> bool:
+    """是否具备调用视觉模型(VLM)的最低配置。
+
+    用于让体态拍照评估在未配置视觉 endpoint 时安静禁用,不影响其他功能。
+    目前视觉模型只支持 ark(复用 ARK_API_KEY + ARK_BASE_URL + ARK_VISION_MODEL)。
+    """
+    if get_llm_provider() != "ark":
+        return False
+    return bool(get_ark_api_key()) and bool(get_ark_vision_model())
 
 
 def is_embedding_available() -> bool:
