@@ -30,14 +30,9 @@ import logging
 from typing import Any
 
 from agents.retrieval import vector_store
+from agents.retrieval.chunking import MEDICAL_RECORD_SPEC, split_prose
 
 logger = logging.getLogger(__name__)
-
-
-# 字符数切分,500 字一段,前后留 100 字 overlap 防止把句子切碎。
-# 中文场景下用字符级别,英文场景下应该用 token 级别。
-CHUNK_SIZE = 500
-CHUNK_OVERLAP = 100
 
 
 def _build_full_text(record: dict[str, Any]) -> str:
@@ -67,20 +62,8 @@ def _build_full_text(record: dict[str, Any]) -> str:
 
 
 def _split(text: str) -> list[str]:
-    """字符数滑窗切分。
-
-    用 LangChain 的 RecursiveCharacterTextSplitter,中文友好。
-    """
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=CHUNK_SIZE,
-        chunk_overlap=CHUNK_OVERLAP,
-        # 默认 separators 是 ["\n\n", "\n", " ", ""],中文里 "" 兜底很重要
-        # 我们额外加上中文标点,切分更自然
-        separators=["\n\n", "\n", "。", "!", "?", ";", ",", " ", ""],
-    )
-    return splitter.split_text(text)
+    """切分策略集中在 agents/retrieval/chunking.py(按 chunk_type 分发)。"""
+    return split_prose(text, MEDICAL_RECORD_SPEC)
 
 
 def _chunk_id(record_id: int, idx: int) -> str:

@@ -26,6 +26,8 @@ from config.settings import (
     get_ark_embedding_model,
     get_embedding_provider,
     get_local_embedding_model_name,
+    get_ollama_base_url,
+    get_ollama_embedding_model,
     is_embedding_available,
 )
 
@@ -57,6 +59,22 @@ def get_embeddings() -> Any:
             # ⚠️ 关掉 tiktoken 客户端预编码,国内"OpenAI 兼容"embedding API
             # 只接受字符串输入,不接受 token id 数组。
             check_embedding_ctx_length=False,
+        )
+
+    # ============================================================
+    # 本地 Ollama 服务(默认 bge-m3)
+    # ============================================================
+    if provider == "ollama":
+        # 延迟 import:没装 langchain-ollama 的人不受影响
+        from langchain_ollama import OllamaEmbeddings
+
+        # Ollama 是独立常驻进程(ollama serve),模型需先 `ollama pull bge-m3`。
+        # 和 local(HuggingFace 进程内推理)的区别类似:
+        #   local  = 应用内嵌推理库(像把 SQLite 驱动打进应用)
+        #   ollama = 独立模型服务,应用只发 HTTP(像连一个本地的 Redis)
+        return OllamaEmbeddings(
+            model=get_ollama_embedding_model(),
+            base_url=get_ollama_base_url(),
         )
 
     # ============================================================

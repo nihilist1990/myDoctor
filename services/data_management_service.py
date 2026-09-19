@@ -14,7 +14,7 @@
 - 所有 ``_fetch_all(table, user_id)`` / 概览 / 导出 / 清除 都带 user_id
   并加 ``WHERE user_id=?``(E14)。
 - 每个 user_id 独立一份 Chroma medical_records collection,清除时按 uid
-  reset 自己那份(PR#5 会实现),不动其他人的。
+  drop 自己那份(走 chromadb 原生 client,不需要 embedding),不动其他人的。
 
 Java 开发者注意
 ---------------
@@ -25,6 +25,7 @@ Java 开发者注意
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -34,6 +35,8 @@ from services.profile_service import get_profile, save_profile
 from services.proposal_service import list_proposals_by_status
 from services.record_service import list_records
 from storage.db import get_connection
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -136,15 +139,21 @@ def clear_medical_records(user_id: int) -> None:
     with get_connection() as conn:
         conn.execute("DELETE FROM medical_records WHERE user_id = ?", (user_id,))
 
-    # 同步清理当前用户的医疗记录向量 collection(不是公共知识库)
-    # PR#5 会给 reset_collection 加 user_id 必选参数。
+    # 同步清理当前用户的医疗记录向量 collection(不是公共知识库)。
+    # reset 走 chromadb 原生 client,不需要 embedding 配置,
+    # 因此"清空过 API key 后删数据"也能把隐私向量清干净。
     try:
         from agents.retrieval.vector_store import reset_collection
 
         reset_collection(user_id)
-    except Exception:
-        # 删除主数据优先,向量库清理失败不应阻断;UI 层可提示用户重建索引
-        pass
+    except Exception:  # noqa: BLE001
+        # 主数据已删,不能因向量库异常阻断删除流程;但必须留痕,
+        # 不能静默 pass——否则用户以为删干净了实际还有隐私残留。
+        logger.exception(
+            "reset vector collection failed after clearing medical records: "
+            "user=%d,向量库可能有残留,需排查后手动重建索引",
+            user_id,
+        )
 
 
 def clear_plan_tasks(user_id: int) -> None:

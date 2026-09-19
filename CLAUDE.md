@@ -51,7 +51,7 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 - **计划生成是 generator + `yield`**:`services/{fitness,diet,rehab,posture}_service.py::generate_plan_stream()` 逐步 yield 进度事件,由 `ui/progress.py` 统一渲染成 `st.status + st.progress`。新增计划领域时保持这个约定,不要改成 callback。
 - **写档案要走提议流**:Agent 工具**不能**直接改用户档案。用 `agents/tools/write_proposal_tools.py::propose_profile_update_tool` 写入 `pending_proposals` 表,由用户在 UI 上确认后才落库。这条边界由白名单(`proposal_service`)强制。
 - **红色信号 = 硬拦截**:康复 / 体态 / 饮食计划遇到 red_flag / 高风险禁忌时,`service` 层直接返回警告而**不调用 LLM 生成动作**。改动这些 service 时不要绕过。
-- **数据删除要同步清理向量库**:删除医疗记录时必须同时清理 `medical_records_chunks` collection,避免隐私残留。`data_management_service.py` 已封装。
+- **数据删除要同步清理向量库(不依赖 embedding)**:**写**向量(embedding 计算)可以被 `is_embedding_available()` 守卫;但**删**向量(按 id/元数据删除、drop collection)走 chromadb 原生 client,完全不需要 embedding。删除路径**绝不允许**套 `is_embedding_available()` 守卫——否则"先配 key 建索引、后清 key 删数据"会让敏感病历永久残留。删除失败要上抛给 service 层记日志(不得静默 `pass`),因为用户已经看到"删除成功"。封装见 `agents/retrieval/vector_store.py`(原生 client 按 `(CHROMA_DIR)` 缓存,测试 monkeypatch CHROMA_DIR 即可隔离)。
 
 ## Agent 模式(AGENT_MODE)
 
@@ -72,8 +72,15 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 
 ## RAG 与规则引擎
 
-- 向量库:`data/chroma/`,两个 collection —— `medical_records_chunks`(用户医疗记录) 和 `medical_knowledge_chunks`(权威知识:食物成分 CSV + nutrition/rehab Markdown)。
-- 索引器:`agents/retrieval/medical_record_indexer.py`(用户记录,写入/删除时同步)、`agents/retrieval/knowledge_indexer.py`(权威知识,启动时或手动重建)。Chunk 策略统一走 `RecursiveCharacterTextSplitter`(500 字符 / 100 重叠)。
+- 向量库:`data/chroma/`。Collection 分两类:**每用户一个** `u{uid}_medical_records`(用户病历,物理隔离;老的全用户共享名 `medical_records_chunks` 仅迁移脚本使用)和**全局共享** `medical_knowledge_chunks`(权威知识:食物成分 CSV + nutrition/rehab/posture Markdown)。
+- 索引器:`agents/retrieval/medical_record_indexer.py`(用户记录,写入/删除时同步)、`agents/retrieval/knowledge_indexer.py`(权威知识,`reindex_all_knowledge()` 重建,目前无 UI/启动入口——全新部署知识库为空属预期,知识采集管线见 `docs/knowledge-ingestion-plan.md`)。
+- **Chunk 策略集中在 `agents/retrieval/chunking.py`(唯一事实来源)**,按 metadata 的 `chunk_type` 注册策略,**不要在 indexer 里手写切分**:
+  - `medical_record`(病历自由文本):`RecursiveCharacterTextSplitter` 500 字符 / 100 重叠,中文标点分隔符;
+  - `markdown_section`(知识 Markdown):先按 `## ` 保小节结构,超长再递归兜底,后续片段携带标题;
+  - `structured_food_row`(食物 CSV 一行 = 一组被数字绑定的完整语义):**原子不切**;
+  - 新增知识源类型 → 在 `SPECS` 注册表加一条 `ChunkSpec`(只改这一个文件),特殊结构才新增 split 函数。
+- **两条访问路径**:`add_chunks` / 语义检索走 LangChain 包装(需 embedding,守卫降级);`delete_by_record_id` / `reset_collection` / `reset_knowledge_collection` 走 chromadb 原生 client(无需 embedding,见前面"数据删除"硬约定)。
+- **两种部署模式(`CHROMA_MODE`,切配置不改代码)**:`local`(默认)= 嵌入式 PersistentClient 打开 `data/chroma`,单进程独占;`server` = HttpClient 连独立服务(`scripts/start_chroma_server.bat` → `chroma run --path data/chroma --host 127.0.0.1 --port 8000`),供 Streamlit 与数据采集后台等多个写入方并发。client/store 缓存 key 是"连接标识 + uid",改动连接构造时注意。三条硬约束:① local/server 严禁同时打开同一数据目录;② server 不算 embedding,各写入方必须用**同一个 embedding 模型**(bge-m3,1024 维),否则同库向量语义不一致;③ 1.5.9 的 server 无鉴权,只绑 127.0.0.1,不要暴露局域网。浏览集合用 `.venv/Scripts/chroma.exe browse <collection> --path data/chroma`(server 在跑时用 `--local --host localhost`)。
 - 康复 / 体态**规则引擎**是硬编码 + 规则(不是 LLM):
   - `services/rehab_rule_engine.py` + `data/knowledge_sources/rehab/protocol_library.json`(7 个 condition) + `exercise_library.json`(35 个动作,带 `exercise_tags` / `risk_tags` / `allowed_phases`)。流程:文本 → condition + phase → 拉取 allowed/forbidden tags → 从动作库过滤候选 → 交给 LLM 从候选中选。**LLM 不能凭空生成动作**,只能从候选里挑。
   - `services/posture_rule_engine.py` + `data/knowledge_sources/posture/*.json` 同理,含 3 档训练强度(gentle/standard/challenge)。

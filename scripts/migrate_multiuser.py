@@ -345,6 +345,14 @@ def _migrate_chroma(admin_id: int) -> str:
 
     返回一行人类可读的结果描述(供最终 print 用)。
     """
+    # 注意:这是 2026-08-04 已执行过的一次性历史脚本,直开 data/chroma 目录,
+    # 只支持 CHROMA_MODE=local 嵌入式。server 模式下禁止运行——两个进程同时
+    # 打开同一个 chroma SQLite 目录没有写锁协调,有损坏风险。需要重跑时先停服务。
+    import os
+
+    if os.getenv("CHROMA_MODE", "local").strip().lower() == "server":
+        return "Chroma:CHROMA_MODE=server,迁移脚本仅支持 local(先停 chroma server),跳过"
+
     try:
         import chromadb
     except ImportError:

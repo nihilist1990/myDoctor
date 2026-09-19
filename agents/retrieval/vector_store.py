@@ -1,16 +1,32 @@
-"""向量库封装(本地 Chroma)。
+"""向量库封装(Chroma,支持嵌入式 / 独立服务两种部署模式)。
 
 设计重点
 --------
 1. 单一职责:只负责"向量存取",不关心数据来自哪里、切分逻辑是什么。
    领域逻辑(医疗记录如何索引)放在 medical_record_indexer.py。
-2. 持久化:本地文件目录,和 SQLite 同一种"零部署"风格。
+2. 两种部署模式(由 ``.env`` 的 ``CHROMA_MODE`` 切换,代码零改动):
+   - ``local``(默认):嵌入式 PersistentClient,直接打开本地 ``data/chroma``
+     目录,和 SQLite 同一种"零部署"风格,单进程独占。
+   - ``server``:连独立运行的 chroma 服务(``chroma run``,scripts/
+     start_chroma_server.bat),支持多个写入方(Streamlit + 数据采集后台)
+     并发访问同一份数据。服务端**不负责算 embedding**,各客户端自己
+     调 embedding 服务算好向量再写入——所以所有写入方必须用同一个
+     embedding 模型(当前 bge-m3,1024 维),否则同库语义不一致。
 3. 每用户一个 collection:``u{uid}_medical_records``(Q16 决策)。
-   老的 ``medical_records_chunks`` 只作为 legacy 常量保留,
-   scripts/migrate_multiuser.py 把它搬到 ``u{admin_id}_medical_records`` 后 drop。
-4. 缓存:store 实例按 uid 缓存到 ``_MEDICAL_RECORDS_STORES`` dict,
-   不再用 ``@lru_cache(maxsize=1)``——那种单例会跨用户共享。
-5. 暴露 LangChain 标准 Document 接口,让 LLM agent 工具能直接拿到带 metadata 的结果。
+4. 缓存:client/store 按"连接标识"(local 模式带 CHROMA_DIR,
+   server 模式带 host:port)+ uid 缓存——key 里带连接标识,
+   测试 monkeypatch ``CHROMA_DIR`` 或切 server 后不会拿到旧实例。
+
+两条访问路径(关键设计)
+------------------------
+- **写入 / 语义检索**:走 LangChain ``Chroma`` 包装,必须有 embedding 模型;
+  未配置时由调用方用 ``is_embedding_available()`` 守卫并安静降级。
+- **删除 / 重置(管理操作)**:走 chromadb **原生 client**
+  (local=PersistentClient / server=HttpClient),
+  ``collection.delete(where=...)`` / ``delete_collection`` 按 id/元数据操作,
+  **完全不需要 embedding**。这样即使用户当初配着 key 建了索引、后来清空了
+  API key,删除医疗记录时向量仍然能被清干净——隐私场景下删除路径绝不能
+  依赖一个可能被关掉的开关(见 CLAUDE.md "数据删除要同步清理向量库")。
 
 多用户约定(防漏)
 ------------------
@@ -22,24 +38,38 @@
 Java 开发者注意
 ---------------
 - Chroma 在这里类似一个本地 Elasticsearch:文档 + metadata + 相似度检索。
+- local/server 两种模式的关系,有点像 SQLite(嵌入式,打开文件)
+  vs MySQL(独立服务,发 HTTP)——SQLite 自己也提供同一套 API。
 - ``Document(page_content, metadata)`` 是 LangChain 通用的"文档"抽象,
   类似 Spring Data 里 Generic Entity + 一个 String body。
+- 原生 client 与 LangChain 包装的关系,有点像 JDBC 连接 与 JPA Repository:
+  管理操作(删表)直接走底层更稳,业务读写走上层抽象。
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
+import chromadb
+from chromadb.config import Settings as ChromaSettings
+
+from config.settings import (
+    get_chroma_host,
+    get_chroma_mode,
+    get_chroma_port,
+    get_chroma_token,
+)
+
 logger = logging.getLogger(__name__)
 
-# 本地 Chroma 持久化目录,和 SQLite 同级,统一放在 data/ 下
+# 本地 Chroma 持久化目录,和 SQLite 同级,统一放在 data/ 下。
+# 仅 CHROMA_MODE=local 时使用;server 模式数据目录由 `chroma run --path` 持有。
+# 注意:约定与 storage.db.DB_PATH 一样,每次用时读模块属性,
+# 测试通过 monkeypatch.setattr(vector_store, "CHROMA_DIR", tmp) 隔离。
 CHROMA_DIR = Path("data/chroma")
-
-# 【legacy】老的、全用户共享的医疗记录 collection 名。
-# 仅供迁移脚本用来搬迁 + drop;新代码不要读这个 collection。
-LEGACY_MEDICAL_RECORDS_COLLECTION = "medical_records_chunks"
 
 # 权威知识库 collection:食物成分表、指南、药品说明书等(不隔离,公共)
 MEDICAL_KNOWLEDGE_COLLECTION = "medical_knowledge_chunks"
@@ -59,62 +89,160 @@ def _medical_records_collection_name(user_id: int) -> str:
     return f"u{user_id}_medical_records"
 
 
+# ============================================================
+# chromadb 原生 client:删除/重置路径专用(不需要 embedding)
+# ============================================================
+
+# 按"连接标识"缓存原生 client:
+#   local  -> "local:{CHROMA_DIR}",server -> "http://{host}:{port}"
+# key 里带连接信息,保证 monkeypatch CHROMA_DIR / 切换模式后隔离。
+_RAW_CLIENTS: dict[str, Any] = {}
+# client / store 构造不是原子的,后台任务线程与 UI 线程可能并发首次访问。
+# 必须用 RLock(可重入),不能用 Lock:get_*_store() 持锁后会调
+# _build_chroma() -> _get_raw_client(),冷 client 时后者在同一线程内再次
+# 申请这把锁——普通 Lock 会自死锁(冷启动第一次 add_chunks 实测永久挂起)。
+_CLIENT_LOCK = threading.RLock()
+
+def _telemetry_settings() -> ChromaSettings:
+    """每次新建一份关闭遥测的 Settings(医疗健康数据,不发产品使用统计)。
+
+    必须逐实例新建、不能共享模块级单例:chromadb 构造 HttpClient 时会
+    **就地改写**传入的 Settings(把 chroma_api_impl 钉成 fastapi.FastAPI、
+    写死 chroma_server_host/port)。若 local/server 两种 client 复用同一个
+    Settings 对象,先建过 HttpClient 后,PersistentClient 也会被这个被污染
+    的 api_impl 带去走 HTTP,连一个已经关闭的随机端口(实测跨测试污染)。
+    """
+    return ChromaSettings(anonymized_telemetry=False)
+
+
+def _connection_key() -> str:
+    """当前配置对应的连接标识,也是所有缓存 key 的前缀。"""
+    if get_chroma_mode() == "server":
+        return f"http://{get_chroma_host()}:{get_chroma_port()}"
+    return f"local:{CHROMA_DIR}"
+
+
+def _get_raw_client() -> Any:
+    """返回 chromadb 原生 client(按连接标识缓存)。
+
+    CHROMA_MODE=local  -> PersistentClient(进程内直接打开数据目录)
+    CHROMA_MODE=server -> HttpClient(连独立 chroma 服务)
+    两种 client 的删/改 API 完全一致,上层无感知。
+    """
+    key = _connection_key()
+    client = _RAW_CLIENTS.get(key)
+    if client is None:
+        with _CLIENT_LOCK:  # double-checked locking,避免并发首次构造
+            client = _RAW_CLIENTS.get(key)
+            if client is None:
+                if get_chroma_mode() == "server":
+                    headers = (
+                        {"Authorization": f"Bearer {get_chroma_token()}"}
+                        if get_chroma_token()
+                        else None
+                    )
+                    client = chromadb.HttpClient(
+                        host=get_chroma_host(),
+                        port=get_chroma_port(),
+                        headers=headers,
+                        settings=_telemetry_settings(),
+                    )
+                else:
+                    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+                    client = chromadb.PersistentClient(
+                        path=str(CHROMA_DIR),
+                        settings=_telemetry_settings(),
+                    )
+                _RAW_CLIENTS[key] = client
+    return client
+
+
+def _get_raw_collection(collection_name: str) -> Any | None:
+    """按名取原生 collection;不存在返回 None(等于"没有向量可删")。"""
+    try:
+        return _get_raw_client().get_collection(collection_name)
+    except chromadb.errors.NotFoundError:
+        return None
+
+
+def _drop_collection_if_exists(collection_name: str) -> None:
+    """物理删除 collection;不存在视为成功(删除天然幂等)。"""
+    try:
+        _get_raw_client().delete_collection(collection_name)
+    except chromadb.errors.NotFoundError:
+        pass
+
+
+# ============================================================
+# LangChain store:写入/语义检索路径(需要 embedding)
+# ============================================================
+
 def _build_chroma(collection_name: str) -> Any:
-    """构造 Chroma store 的公共逻辑。"""
+    """构造 LangChain Chroma store(需要 embedding 已配置)。
+
+    两种模式都通过 ``client=`` 传入本模块缓存的原生 client,让"删除路径"
+    与"读写路径"共享同一个 System:
+    - 若传 persist_directory,LangChain 会自己另 new 一个默认 settings 的
+      PersistentClient,与我们带 anonymized_telemetry=False 的 client 在同一
+      目录撞车(chromadb 按目录缓存 System,settings 不一致直接 ValueError);
+    - server 模式本来就不该由客户端碰数据目录(归 `chroma run` 进程管)。
+    """
     from langchain_chroma import Chroma
 
     from agents.retrieval.embeddings import get_embeddings
 
-    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
     return Chroma(
         collection_name=collection_name,
         embedding_function=get_embeddings(),
-        persist_directory=str(CHROMA_DIR),
+        client=_get_raw_client(),
     )
 
 
-# ============================================================
-# 按用户缓存的 store
-# ============================================================
+# (连接标识, uid) -> store 实例。key 带连接标识,测试换目录/切模式后不撞缓存。
+_MEDICAL_RECORDS_STORES: dict[tuple[str, int], Any] = {}
 
-# uid -> Chroma store 实例。首次拿的时候构造,之后复用。
-# 用 dict 而不是 @lru_cache,因为要按 key 精确清除(reset 单个用户时)。
-_MEDICAL_RECORDS_STORES: dict[int, Any] = {}
+# 权威知识库按连接标识缓存(公共,不隔离)
+_MEDICAL_KNOWLEDGE_STORES: dict[str, Any] = {}
 
 
 def get_medical_records_store(user_id: int) -> Any:
-    """返回指定用户的医疗记录 Chroma vector store(按 uid 缓存)。"""
-    store = _MEDICAL_RECORDS_STORES.get(user_id)
+    """返回指定用户的医疗记录 Chroma vector store(按连接+uid 缓存)。"""
+    key = (_connection_key(), user_id)
+    store = _MEDICAL_RECORDS_STORES.get(key)
     if store is None:
-        store = _build_chroma(_medical_records_collection_name(user_id))
-        _MEDICAL_RECORDS_STORES[user_id] = store
+        with _CLIENT_LOCK:
+            store = _MEDICAL_RECORDS_STORES.get(key)
+            if store is None:
+                store = _build_chroma(_medical_records_collection_name(user_id))
+                _MEDICAL_RECORDS_STORES[key] = store
     return store
-
-
-# 权威知识库是全局共享的,继续用简单的模块级单例(不涉及用户隔离)
-_MEDICAL_KNOWLEDGE_STORE: Any = None
 
 
 def get_medical_knowledge_store() -> Any:
     """返回权威医学知识库的 Chroma vector store(公共,不隔离)。"""
-    global _MEDICAL_KNOWLEDGE_STORE
-    if _MEDICAL_KNOWLEDGE_STORE is None:
-        _MEDICAL_KNOWLEDGE_STORE = _build_chroma(MEDICAL_KNOWLEDGE_COLLECTION)
-    return _MEDICAL_KNOWLEDGE_STORE
+    key = _connection_key()
+    store = _MEDICAL_KNOWLEDGE_STORES.get(key)
+    if store is None:
+        with _CLIENT_LOCK:
+            store = _MEDICAL_KNOWLEDGE_STORES.get(key)
+            if store is None:
+                store = _build_chroma(MEDICAL_KNOWLEDGE_COLLECTION)
+                _MEDICAL_KNOWLEDGE_STORES[key] = store
+    return store
 
 
 def _invalidate_medical_records_cache(user_id: int) -> None:
-    """清掉指定用户的 medical_records store 缓存(reset 后调用)。"""
-    _MEDICAL_RECORDS_STORES.pop(user_id, None)
+    """清掉指定用户的 store 缓存(reset/drop 后调用,防止拿到失效句柄)。"""
+    for key in [k for k in _MEDICAL_RECORDS_STORES if k[1] == user_id]:
+        _MEDICAL_RECORDS_STORES.pop(key, None)
 
 
 def _invalidate_knowledge_cache() -> None:
-    global _MEDICAL_KNOWLEDGE_STORE
-    _MEDICAL_KNOWLEDGE_STORE = None
+    _MEDICAL_KNOWLEDGE_STORES.pop(_connection_key(), None)
 
 
 # ============================================================
-# 通用增删查(全部按用户隔离)
+# 用户医疗记录:写入 / 检索(需要 embedding)
 # ============================================================
 
 def add_chunks(
@@ -133,34 +261,6 @@ def add_chunks(
     store.add_texts(texts=texts, metadatas=metadatas, ids=ids)
 
 
-def delete_by_record_id(user_id: int, record_id: int) -> None:
-    """删除某条 record_id 对应的所有 chunk(在该用户的 collection 里)。
-
-    Chroma 支持 where 条件删除。我们的 chunk id 约定是 "rec-{record_id}-c{chunk_idx}",
-    所以也可以按前缀删,但用 where filter 更稳。
-    """
-    store = get_medical_records_store(user_id)
-    try:
-        store.delete(where={"record_id": int(record_id)})
-    except Exception as exc:  # noqa: BLE001
-        logger.exception(
-            "delete vectors for user=%d record=%s failed: %s",
-            user_id, record_id, exc,
-        )
-
-
-def similarity_search(user_id: int, query: str, k: int = 4) -> list[Any]:
-    """在指定用户的 collection 里做语义检索,返回 LangChain ``Document`` 列表。
-
-    每个 Document:
-    - page_content: 命中的 chunk 文本
-    - metadata: {"record_id": ..., "title": ..., "record_type": ...,
-                 "record_date": ..., "chunk_index": ..., "chunk_total": ...}
-    """
-    store = get_medical_records_store(user_id)
-    return store.similarity_search(query=query, k=k)
-
-
 def similarity_search_with_score(
     user_id: int, query: str, k: int = 4
 ) -> list[tuple[Any, float]]:
@@ -173,45 +273,38 @@ def similarity_search_with_score(
     return store.similarity_search_with_score(query=query, k=k)
 
 
-def reset_collection(user_id: int) -> None:
-    """完全清空指定用户的医疗记录 collection,用于"重建索引"/"清空数据"。"""
-    try:
-        store = get_medical_records_store(user_id)
-        if hasattr(store, "reset_collection"):
-            store.reset_collection()
-        else:
-            store.delete(where={})
-    except Exception as exc:  # noqa: BLE001
-        logger.exception(
-            "reset medical_records collection for user=%d failed: %s",
-            user_id, exc,
-        )
-    finally:
-        _invalidate_medical_records_cache(user_id)
-
-
 # ============================================================
-# 迁移辅助(供 scripts/migrate_multiuser.py 调用)
+# 用户医疗记录:删除 / 重置(原生 client,不需要 embedding)
 # ============================================================
 
-def open_legacy_medical_records_store() -> Any:
-    """打开老的全用户共享 collection(仅迁移用)。
+def delete_by_record_id(user_id: int, record_id: int) -> None:
+    """删除某条 record_id 对应的所有 chunk(在该用户的 collection 里)。
 
-    新代码不要用它;PR#4 之后应该只有 scripts/migrate_multiuser.py 会 import。
+    走 chromadb 原生 client 按 where 元数据删除,**不依赖 embedding 配置**。
+    collection 尚不存在(从未建过索引)时静默 no-op。
+    删除失败直接抛出,由 service 层决定记录日志还是提示用户——
+    隐私场景不允许静默成功。
     """
-    return _build_chroma(LEGACY_MEDICAL_RECORDS_COLLECTION)
+    collection = _get_raw_collection(_medical_records_collection_name(user_id))
+    if collection is None:
+        logger.info(
+            "vector delete skipped: collection not found for user=%d record=%s",
+            user_id, record_id,
+        )
+        return
+    collection.delete(where={"record_id": int(record_id)})
+    logger.info("vectors deleted: user=%d record=%s", user_id, record_id)
 
 
-def drop_legacy_medical_records_collection() -> None:
-    """删除老的全用户共享 collection(迁移完成后调用)。"""
-    try:
-        store = open_legacy_medical_records_store()
-        if hasattr(store, "reset_collection"):
-            store.reset_collection()
-        else:
-            store.delete(where={})
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("drop legacy medical_records collection failed: %s", exc)
+def reset_collection(user_id: int) -> None:
+    """物理删除指定用户的医疗记录 collection,用于"重建索引"/"清空数据"。
+
+    不需要 embedding。删完后失效 LangChain store 缓存,
+    下次写入时 get_or_create 会重建空 collection。
+    """
+    _drop_collection_if_exists(_medical_records_collection_name(user_id))
+    _invalidate_medical_records_cache(user_id)
+    logger.info("medical_records collection dropped: user=%d", user_id)
 
 
 # ============================================================
@@ -239,14 +332,7 @@ def knowledge_similarity_search_with_score(
 
 
 def reset_knowledge_collection() -> None:
-    """清空权威知识库 collection(公共)。"""
-    try:
-        store = get_medical_knowledge_store()
-        if hasattr(store, "reset_collection"):
-            store.reset_collection()
-        else:
-            store.delete(where={})
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("reset knowledge collection failed: %s", exc)
-    finally:
-        _invalidate_knowledge_cache()
+    """物理清空权威知识库 collection(公共,不需要 embedding)。"""
+    _drop_collection_if_exists(MEDICAL_KNOWLEDGE_COLLECTION)
+    _invalidate_knowledge_cache()
+    logger.info("knowledge collection dropped")

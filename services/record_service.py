@@ -34,9 +34,12 @@ def _try_index_record(user_id: int, record_id: int) -> None:
 
 
 def _try_remove_index(user_id: int, record_id: int) -> None:
-    """删除医疗记录后,同步清掉向量索引(失败不影响主流程)。"""
-    if not is_embedding_available():
-        return
+    """删除医疗记录后,同步清掉向量索引(失败不影响主流程,但必须留痕)。
+
+    注意:这里**不能**用 is_embedding_available() 守卫——删除走 chromadb
+    原生 client,不需要 embedding;否则"先配 key 建索引、后清空 key 再删记录"
+    会让隐私文本永久残留在向量库里。
+    """
     try:
         from agents.retrieval.medical_record_indexer import remove_record
 

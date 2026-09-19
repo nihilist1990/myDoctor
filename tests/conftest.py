@@ -3,6 +3,15 @@
 所有测试基于 FEATURE_LIST.md 中的功能描述，不依赖代码实现细节。
 """
 
+import os
+
+# 测试绝不向 LangSmith 上报 trace。必须在 import 任何 langchain 模块之前设置:
+# .env 里 LANGCHAIN_TRACING_V2=true 时,弱网/被墙下 trace 后台上报会把整条
+# LangChain 调用链挂死(chroma HttpClient 冒烟测试实测 add_texts 永久挂起)。
+# config.settings 的 load_dotenv() 默认不覆盖已存在的 env,这里硬写不会被反压。
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+os.environ["LANGCHAIN_DISABLED"] = "true"
+
 import json
 from pathlib import Path
 from typing import Callable

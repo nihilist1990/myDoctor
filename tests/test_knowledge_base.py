@@ -57,11 +57,29 @@ class TestKnowledgeIndexer:
         rows = load_food_rows()
         assert len(rows) >= 150, f"食物数据不足150条，实际{len(rows)}"
 
-    def test_reindex_all_knowledge_returns_stats(self):
-        """测试全量重建索引返回统计"""
+    def test_reindex_all_knowledge_returns_stats(self, tmp_path, monkeypatch):
+        """全量重建索引返回统计。
+
+        必须隔离:
+        - CHROMA_DIR 指向 tmp,reset_knowledge_collection() 不能 drop 生产库;
+        - get_embeddings 打桩成 FakeEmbeddings,不触达 Ollama/HF,也不花钱。
+        """
+        from langchain_core.embeddings import FakeEmbeddings
+
+        from agents.retrieval import embeddings, vector_store
         from agents.retrieval.knowledge_indexer import reindex_all_knowledge
+
+        monkeypatch.setattr(vector_store, "CHROMA_DIR", tmp_path / "chroma")
+        monkeypatch.setattr(
+            embeddings, "get_embeddings", lambda: FakeEmbeddings(size=1024)
+        )
 
         stats = reindex_all_knowledge()
         assert "food_rows_indexed" in stats
         assert "markdown_chunks_indexed" in stats
         assert "chunks_total" in stats
+        assert stats["chunks_total"] == (
+            stats["food_rows_indexed"] + stats["markdown_chunks_indexed"]
+        )
+        # 真的写进了 tmp 而不是生产目录
+        assert (tmp_path / "chroma").exists()

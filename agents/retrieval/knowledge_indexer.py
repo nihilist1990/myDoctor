@@ -14,11 +14,13 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import logging
 from pathlib import Path
 from typing import Any
 
 from agents.retrieval import vector_store
+from agents.retrieval.chunking import split_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +90,12 @@ def _row_to_text(row: dict[str, Any]) -> str:
     )
 
 
+def _num(value: str | None) -> float:
+    """缺失/无法解析的营养值落 0.0;注意合法的 0 也是 0.0,不能用 ``or``。"""
+    parsed = _safe_float(value)
+    return parsed if parsed is not None else 0.0
+
+
 def _row_to_metadata(row: dict[str, Any], idx: int) -> dict[str, Any]:
     return {
         "domain": "nutrition",
@@ -97,12 +105,12 @@ def _row_to_metadata(row: dict[str, Any], idx: int) -> dict[str, Any]:
         "row_index": idx,
         "food_name": row.get("food_name", ""),
         "category": row.get("category", ""),
-        "energy_kcal": _safe_float(row.get("energy_kcal")) or 0.0,
-        "protein_g": _safe_float(row.get("protein_g")) or 0.0,
-        "fat_g": _safe_float(row.get("fat_g")) or 0.0,
-        "carb_g": _safe_float(row.get("carb_g")) or 0.0,
-        "fiber_g": _safe_float(row.get("fiber_g")) or 0.0,
-        "sodium_mg": _safe_float(row.get("sodium_mg")) or 0.0,
+        "energy_kcal": _num(row.get("energy_kcal")),
+        "protein_g": _num(row.get("protein_g")),
+        "fat_g": _num(row.get("fat_g")),
+        "carb_g": _num(row.get("carb_g")),
+        "fiber_g": _num(row.get("fiber_g")),
+        "sodium_mg": _num(row.get("sodium_mg")),
     }
 
 
@@ -148,35 +156,10 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return meta, body
 
 
-def _split_markdown(body: str) -> list[str]:
-    """按 Markdown 二级标题粗切分;每段太长时再简单滑窗。"""
-    sections: list[str] = []
-    current: list[str] = []
-    for line in body.splitlines():
-        if line.startswith("## ") and current:
-            sections.append("\n".join(current).strip())
-            current = [line]
-        else:
-            current.append(line)
-    if current:
-        sections.append("\n".join(current).strip())
-
-    chunks: list[str] = []
-    for sec in sections:
-        sec = sec.strip()
-        if not sec:
-            continue
-        if len(sec) <= 900:
-            chunks.append(sec)
-        else:
-            # 简单字符滑窗,避免大段超过 embedding 舒适长度
-            step = 700
-            overlap = 100
-            start = 0
-            while start < len(sec):
-                chunks.append(sec[start:start + step])
-                start += step - overlap
-    return chunks
+def _md_file_id(path: Path) -> str:
+    """基于相对路径的稳定短 id,避免不同目录下同名文件 chunk id 相撞。"""
+    rel = path.relative_to(KNOWLEDGE_ROOT).as_posix()
+    return f"md-{hashlib.md5(rel.encode('utf-8')).hexdigest()[:10]}"
 
 
 def _build_markdown_chunks() -> tuple[list[str], list[dict[str, Any]], list[str]]:
@@ -185,10 +168,12 @@ def _build_markdown_chunks() -> tuple[list[str], list[dict[str, Any]], list[str]
     ids: list[str] = []
 
     md_files = sorted(KNOWLEDGE_ROOT.glob("**/*.md"))
-    for file_idx, path in enumerate(md_files):
+    for path in md_files:
         raw = path.read_text(encoding="utf-8")
         meta, body = _parse_frontmatter(raw)
-        chunks = _split_markdown(body)
+        # 切分策略集中在 chunking.py:markdown_section 先保 ## 小节完整,
+        # 超长再 RecursiveCharacterTextSplitter 递归切
+        chunks = split_markdown(body)
         for chunk_idx, chunk in enumerate(chunks):
             domain = meta.get("domain") or path.parent.name
             source = meta.get("source") or path.stem
@@ -211,7 +196,7 @@ def _build_markdown_chunks() -> tuple[list[str], list[dict[str, Any]], list[str]
                 "chunk_index": chunk_idx,
                 "chunk_total": len(chunks),
             })
-            ids.append(f"md-{file_idx}-{path.stem}-{chunk_idx}")
+            ids.append(f"{_md_file_id(path)}-{chunk_idx}")
     return texts, metadatas, ids
 
 

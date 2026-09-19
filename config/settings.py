@@ -111,6 +111,47 @@ def get_ark_embedding_model() -> str:
 
 
 # ============================================================
+# Chroma 部署模式(嵌入式 / 独立服务)
+# ============================================================
+
+@lru_cache(maxsize=1)
+def get_chroma_mode() -> str:
+    """向量库部署模式。
+
+    - "local"(默认):嵌入式 PersistentClient,直接打开本地 data/chroma 目录,
+      单进程独占(Streamlit 自己玩时的零部署模式)。
+    - "server":连独立运行的 chroma 服务(``chroma run``),支持多写入方
+      (Streamlit + 数据采集后台)并发,embedding 仍由各客户端自己算。
+    """
+    value = os.getenv("CHROMA_MODE", "local").strip().lower()
+    return "server" if value == "server" else "local"
+
+
+@lru_cache(maxsize=1)
+def get_chroma_host() -> str:
+    """独立 chroma 服务的主机(server 模式),默认只绑本机。"""
+    return os.getenv("CHROMA_HOST", "127.0.0.1")
+
+
+@lru_cache(maxsize=1)
+def get_chroma_port() -> int:
+    """独立 chroma 服务的端口(server 模式)。"""
+    try:
+        return int(os.getenv("CHROMA_PORT", "8000"))
+    except ValueError:
+        return 8000
+
+
+@lru_cache(maxsize=1)
+def get_chroma_token() -> str:
+    """chroma 服务的静态鉴权 token(可选;本地 127.0.0.1 默认不需要)。
+
+    服务端以 ``--auth token`` 方式启动时,客户端配同样的 token。
+    """
+    return os.getenv("CHROMA_TOKEN", "")
+
+
+# ============================================================
 # Embedding provider (独立于 LLM_PROVIDER)
 # ============================================================
 
@@ -121,7 +162,8 @@ def get_embedding_provider() -> str:
     与 LLM_PROVIDER 解耦:你完全可以 chat 用方舟、embedding 用本地。
     可选值:
     - "ark":走方舟文本 embedding(需要 ARK_EMBEDDING_MODEL + ARK_API_KEY)
-    - "local":本地 HuggingFace 模型(默认 bge-small-zh-v1.5)
+    - "local":本地 HuggingFace 模型(默认 bge-small-zh-v1.5,进程内推理)
+    - "ollama":本地 Ollama 服务(默认 bge-m3,独立常驻进程,见 OLLAMA_EMBEDDING_MODEL)
     - "none" / "off" / "":显式禁用 embedding,RAG 功能会安静降级到关键词搜索
     默认 "local",避免用户忘记设置时误调用方舟 embedding 花钱或报错。
     """
@@ -177,6 +219,17 @@ def get_ollama_model() -> str:
     return os.getenv("OLLAMA_MODEL", "deepseek-r1:7b")
 
 
+@lru_cache(maxsize=1)
+def get_ollama_embedding_model() -> str:
+    """Ollama 提供 embedding 时使用的模型名(``ollama pull`` 下来的名字)。
+
+    默认 bge-m3(智源,多语种/中文效果好,1024 维,~1.2GB,CPU 可跑)。
+    备选 nomic-embed-text(更轻,~274MB,中文一般)。
+    注意与 OLLAMA_MODEL(对话模型)是两个独立的模型,不要混用。
+    """
+    return os.getenv("OLLAMA_EMBEDDING_MODEL", "bge-m3")
+
+
 def is_llm_available() -> bool:
     """是否具备调用 LLM 的最低配置。
 
@@ -217,4 +270,7 @@ def is_embedding_available() -> bool:
     if provider == "local":
         # 本地模型只要写了模型名就算可用,首次加载会自动下载
         return bool(get_local_embedding_model_name())
+    if provider == "ollama":
+        # 本地常驻服务:配置齐全不代表模型已 pull,连通/缺模型留给运行时报错
+        return bool(get_ollama_base_url()) and bool(get_ollama_embedding_model())
     return False
