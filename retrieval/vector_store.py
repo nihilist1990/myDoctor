@@ -75,6 +75,16 @@ CHROMA_DIR = Path("data/chroma")
 MEDICAL_KNOWLEDGE_COLLECTION = "medical_knowledge_chunks"
 
 
+class EmbeddingIdentityMismatchError(RuntimeError):
+    """collection 盖章的 embedding 身份与当前配置不一致。
+
+    换 embedding 模型/维度后,继续往旧 collection 写会让同库向量语义
+    不一致(检索结果错乱)。这是 fail-loud 的硬拦截,错误信息必须带:
+    collection 名、盖章身份、当前身份,以及处置方向(重建 collection
+    或切回原模型),不能让调用方对着裸 DimensionMismatch 猜。
+    """
+
+
 def _medical_records_collection_name(user_id: int) -> str:
     """按用户 id 生成 collection 名。
 
@@ -189,7 +199,7 @@ def _build_chroma(collection_name: str) -> Any:
     """
     from langchain_chroma import Chroma
 
-    from agents.retrieval.embeddings import get_embeddings
+    from retrieval.embeddings import get_embeddings
 
     return Chroma(
         collection_name=collection_name,
@@ -198,47 +208,165 @@ def _build_chroma(collection_name: str) -> Any:
     )
 
 
-# (连接标识, uid) -> store 实例。key 带连接标识,测试换目录/切模式后不撞缓存。
-_MEDICAL_RECORDS_STORES: dict[tuple[str, int], Any] = {}
+# (连接标识, collection 名) -> store 实例。key 带连接标识与 collection 名,
+# 测试换目录/切模式后不撞缓存,用户 collection 与公共知识库也走同一套缓存。
+_STORES: dict[tuple[str, str], Any] = {}
 
-# 权威知识库按连接标识缓存(公共,不隔离)
-_MEDICAL_KNOWLEDGE_STORES: dict[str, Any] = {}
+
+def _get_store(collection_name: str) -> Any:
+    """按 collection 名返回 LangChain Chroma store(按连接+collection 缓存)。"""
+    key = (_connection_key(), collection_name)
+    store = _STORES.get(key)
+    if store is None:
+        with _CLIENT_LOCK:
+            store = _STORES.get(key)
+            if store is None:
+                store = _build_chroma(collection_name)
+                _STORES[key] = store
+    return store
 
 
 def get_medical_records_store(user_id: int) -> Any:
-    """返回指定用户的医疗记录 Chroma vector store(按连接+uid 缓存)。"""
-    key = (_connection_key(), user_id)
-    store = _MEDICAL_RECORDS_STORES.get(key)
-    if store is None:
-        with _CLIENT_LOCK:
-            store = _MEDICAL_RECORDS_STORES.get(key)
-            if store is None:
-                store = _build_chroma(_medical_records_collection_name(user_id))
-                _MEDICAL_RECORDS_STORES[key] = store
-    return store
+    """返回指定用户的医疗记录 Chroma vector store(按连接+collection 缓存)。"""
+    return _get_store(_medical_records_collection_name(user_id))
 
 
 def get_medical_knowledge_store() -> Any:
     """返回权威医学知识库的 Chroma vector store(公共,不隔离)。"""
-    key = _connection_key()
-    store = _MEDICAL_KNOWLEDGE_STORES.get(key)
-    if store is None:
-        with _CLIENT_LOCK:
-            store = _MEDICAL_KNOWLEDGE_STORES.get(key)
-            if store is None:
-                store = _build_chroma(MEDICAL_KNOWLEDGE_COLLECTION)
-                _MEDICAL_KNOWLEDGE_STORES[key] = store
-    return store
+    return _get_store(MEDICAL_KNOWLEDGE_COLLECTION)
+
+
+def _invalidate_store_cache(collection_name: str) -> None:
+    """清掉指定 collection 的 store 缓存(drop/盖章后调用,防止拿到失效句柄)。"""
+    _STORES.pop((_connection_key(), collection_name), None)
 
 
 def _invalidate_medical_records_cache(user_id: int) -> None:
-    """清掉指定用户的 store 缓存(reset/drop 后调用,防止拿到失效句柄)。"""
-    for key in [k for k in _MEDICAL_RECORDS_STORES if k[1] == user_id]:
-        _MEDICAL_RECORDS_STORES.pop(key, None)
+    """清掉指定用户的 store 缓存(reset/drop 后调用)。"""
+    _invalidate_store_cache(_medical_records_collection_name(user_id))
 
 
 def _invalidate_knowledge_cache() -> None:
-    _MEDICAL_KNOWLEDGE_STORES.pop(_connection_key(), None)
+    _invalidate_store_cache(MEDICAL_KNOWLEDGE_COLLECTION)
+
+
+# ============================================================
+# Embedding 身份校验:所有写入的唯一前置闸门
+# ============================================================
+
+# collection metadata 里的三个盖章键(值类型:str/str/int)
+_STAMP_KEYS = ("emb_provider", "emb_model", "emb_dim")
+
+
+def _stamp_meta(identity) -> dict[str, str | int]:
+    """身份卡 → collection metadata 盖章片段。"""
+    return {
+        "emb_provider": identity.provider,
+        "emb_model": identity.model,
+        "emb_dim": identity.dimension,
+    }
+
+
+def _format_identity(identity) -> str:
+    return f"{identity.provider}/{identity.model}/{identity.dimension}维"
+
+
+def _raise_mismatch(collection_name: str, *, stamped: str, current: str) -> None:
+    raise EmbeddingIdentityMismatchError(
+        f"collection '{collection_name}' 的 embedding 身份与当前配置不一致:\n"
+        f"  库内盖章: {stamped}\n"
+        f"  当前配置: {current}\n"
+        f"同库混用不同 embedding 会让检索语义错乱。处置二选一:\n"
+        f"  1) .env 切回盖章所用 embedding 配置; \n"
+        f"  2) 确认旧数据可弃后重建该 collection(用户库走 reset_collection,\n"
+        f"     知识库按命名空间删除),再用新配置写入。"
+    )
+
+
+def _ensure_collection_identity(collection_name: str) -> None:
+    """写入前确保 collection 存在且 embedding 身份与当前配置一致。
+
+    四种分支:
+    1. collection 不存在 → 带盖章创建(首写即定型,空库无法事后探测维度);
+    2. 已盖章 → 身份全等放行,否则抛 :class:`EmbeddingIdentityMismatchError`;
+    3. 老库未盖章且有向量 → 探测存量维度:一致则补盖章放行,不一致抛错;
+    4. 老库未盖章且为空 → 直接补盖章。
+
+    任何 create / modify 之后失效 LangChain store 缓存,防止持有旧句柄。
+    """
+    from retrieval.embeddings import get_embedding_identity
+
+    identity = get_embedding_identity()
+    collection = _get_raw_collection(collection_name)
+
+    if collection is None:
+        _get_raw_client().create_collection(
+            collection_name, metadata=_stamp_meta(identity)
+        )
+        _invalidate_store_cache(collection_name)
+        logger.info(
+            "collection created with embedding stamp: %s (%s)",
+            collection_name, _format_identity(identity),
+        )
+        return
+
+    meta = collection.metadata or {}
+    stamped = {k: meta.get(k) for k in _STAMP_KEYS}
+    current_tuple = (identity.provider, identity.model, identity.dimension)
+
+    if all(stamped[k] is not None for k in _STAMP_KEYS):
+        if (
+            tuple(stamped[k] for k in _STAMP_KEYS) != current_tuple
+        ):
+            stamped_text = (
+                f"{stamped['emb_provider']}/{stamped['emb_model']}/"
+                f"{stamped['emb_dim']}维"
+            )
+            _raise_mismatch(
+                collection_name,
+                stamped=stamped_text,
+                current=_format_identity(identity),
+            )
+        return
+
+    # 老库未盖章:用存量向量的真实维度判定能否安全写入
+    data = collection.get(include=["embeddings"], limit=1)
+    existing_embeddings = data.get("embeddings") if data else None
+    existing_dim = (
+        len(existing_embeddings[0])
+        if existing_embeddings is not None and len(existing_embeddings)
+        else None
+    )
+    if existing_dim is not None and existing_dim != identity.dimension:
+        _raise_mismatch(
+            collection_name,
+            stamped=f"未盖章老库,存量向量 {existing_dim}维",
+            current=_format_identity(identity),
+        )
+
+    # ⚠️ modify() 是整份替换(语义像 HTTP PUT 而非 PATCH):先合并旧
+    # metadata 再传,只传三个戳键会抹掉 collection 的其它元数据。
+    collection.modify(metadata={**meta, **_stamp_meta(identity)})
+    _invalidate_store_cache(collection_name)
+    logger.info(
+        "legacy collection backfilled embedding stamp: %s (%s)",
+        collection_name, _format_identity(identity),
+    )
+
+
+def _write_chunks(
+    collection_name: str,
+    texts: list[str],
+    metadatas: list[dict[str, Any]],
+    ids: list[str],
+) -> None:
+    """统一写入内核:身份校验 → add_texts。所有 add_* 路径收口到这里。"""
+    if not texts:
+        return
+    _ensure_collection_identity(collection_name)
+    _get_store(collection_name).add_texts(
+        texts=texts, metadatas=metadatas, ids=ids
+    )
 
 
 # ============================================================
@@ -254,11 +382,12 @@ def add_chunks(
     """把一批文本片段写入指定用户的向量库。
 
     ids 必须显式提供,这样后续可以按 id 精确删除/更新,而不是猜。
+    走统一内核:写入前完成 embedding 身份校验/盖章。
     """
-    if not texts:
-        return
-    store = get_medical_records_store(user_id)
-    store.add_texts(texts=texts, metadatas=metadatas, ids=ids)
+    _write_chunks(
+        _medical_records_collection_name(user_id),
+        texts, metadatas, ids,
+    )
 
 
 def similarity_search_with_score(
@@ -316,11 +445,11 @@ def add_knowledge_chunks(
     metadatas: list[dict[str, Any]],
     ids: list[str],
 ) -> None:
-    """把权威知识 chunk 写入 medical_knowledge_chunks collection。"""
-    if not texts:
-        return
-    store = get_medical_knowledge_store()
-    store.add_texts(texts=texts, metadatas=metadatas, ids=ids)
+    """把权威知识 chunk 写入 medical_knowledge_chunks collection。
+
+    走统一内核:写入前完成 embedding 身份校验/盖章。
+    """
+    _write_chunks(MEDICAL_KNOWLEDGE_COLLECTION, texts, metadatas, ids)
 
 
 def knowledge_similarity_search_with_score(
@@ -336,3 +465,78 @@ def reset_knowledge_collection() -> None:
     _drop_collection_if_exists(MEDICAL_KNOWLEDGE_COLLECTION)
     _invalidate_knowledge_cache()
     logger.info("knowledge collection dropped")
+
+
+def delete_knowledge_by_item_id(item_id: str) -> int:
+    """删除知识采集后台某个 curation 条目的全部 chunk(按 metadata 删)。
+
+    与用户记录删除路径同理:走 chromadb **原生 client**,不依赖 embedding
+    ——条目被拒绝/撤回时,即使 embedding 服务不可用也必须删得掉
+    (CLAUDE.md "数据删除不依赖 embedding" 硬约定)。collection 尚不存在或
+    本来没有该条目的向量时返回 0(天然幂等);删除失败直接抛出。
+    """
+    collection = _get_raw_collection(MEDICAL_KNOWLEDGE_COLLECTION)
+    if collection is None:
+        return 0
+    existing = collection.get(where={"item_id": item_id}, include=[])
+    ids = existing.get("ids", []) if existing else []
+    if not ids:
+        return 0
+    collection.delete(ids=ids)
+    logger.info("knowledge vectors deleted: item_id=%s count=%d", item_id, len(ids))
+    return len(ids)
+
+
+def delete_knowledge_by_id_prefixes(prefixes: tuple[str, ...]) -> int:
+    """删除 id 命中任一前缀的全部 chunk(内置知识命名空间替换用)。
+
+    Chroma where 没有 "id starts-with" 条件,所以走"原生 client 枚举全量
+    id(limit/offset 分批)→ Python 侧过滤前缀 → 批量 delete"。不需要
+    embedding。这是 :func:`reset_knowledge_collection`(整库 drop)的安全
+    替代:重建内置知识时不会误删 ``cur-*`` 采集向量。
+    """
+    collection = _get_raw_collection(MEDICAL_KNOWLEDGE_COLLECTION)
+    if collection is None:
+        return 0
+
+    batch = 1000
+    offset = 0
+    matched: list[str] = []
+    while True:
+        data = collection.get(include=[], limit=batch, offset=offset)
+        ids = data.get("ids", []) if data else []
+        if not ids:
+            break
+        matched.extend(i for i in ids if i.startswith(prefixes))
+        offset += len(ids)
+        if len(ids) < batch:
+            break
+
+    if not matched:
+        return 0
+    # 删除同样分批,避免单批过大
+    for start in range(0, len(matched), batch):
+        collection.delete(ids=matched[start:start + batch])
+    logger.info(
+        "knowledge vectors deleted by prefixes %s: count=%d", prefixes, len(matched)
+    )
+    return len(matched)
+
+
+def list_knowledge_curated_item_ids() -> set[str]:
+    """枚举知识 collection 中所有"采集后台条目"的 item_id(去重)。
+
+    只有采集后台写入的 chunk 带 ``item_id`` metadata;内置 CSV/Markdown
+    知识(food-/md- 前缀)不带,不会被误收进孤儿回收集合。走原生 client,
+    不需要 embedding。
+    """
+    collection = _get_raw_collection(MEDICAL_KNOWLEDGE_COLLECTION)
+    if collection is None:
+        return set()
+    data = collection.get(include=["metadatas"])
+    metadatas = data.get("metadatas", []) if data else []
+    return {
+        m.get("item_id")
+        for m in metadatas
+        if isinstance(m, dict) and m.get("item_id")
+    }

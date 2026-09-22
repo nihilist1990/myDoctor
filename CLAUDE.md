@@ -44,14 +44,18 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 
 关键约定:
 
-- **切换 provider / 模型**:只改 `.env`,代码零改动。所有 chain 通过 `agents/llm.py::get_chat_model()` 拿模型,通过 `agents/retrieval/embeddings.py::get_embeddings()` 拿 embedding(embedding provider 独立于 LLM provider)。视觉模型(VLM)同理走 `agents/llm.py::get_vision_model()`,独立的 `.env` 项 `ARK_VISION_MODEL`(视觉 endpoint id),用 `config/settings.py::is_vision_available()` 判断。
+- **切换 provider / 模型**:只改 `.env`,代码零改动。所有 chain 通过 `agents/llm.py::get_chat_model()` 拿模型,通过 `retrieval/embeddings.py::get_embeddings()` 拿 embedding(embedding provider 独立于 LLM provider)。视觉模型(VLM)同理走 `agents/llm.py::get_vision_model()`,独立的 `.env` 项 `ARK_VISION_MODEL`(视觉 endpoint id),用 `config/settings.py::is_vision_available()` 判断。
 - **结构化输出**:一律走 `agents/llm.py::invoke_structured(chain, ctx, output_name=...)`。LangChain 的 `with_structured_output` 在解析失败时返回 `None`,`invoke_structured` 会把它转成 `StructuredOutputEmptyError`,由 service 层 fallback 到占位方案。**不要直接 `chain.invoke(...).model_dump()`**。
 - **LLM 调用要走 `LogContext`**:`services/log_service.py` 提供的 `with` 上下文管理器,写入 `operation_logs` 表(耗时 / 状态 / 输入输出),供“操作日志”页面审计。新增 LLM 调用点必须补上。
 - **UI 数据库路径可被 monkeypatch**:测试通过 `monkeypatch.setattr(storage.db, "DB_PATH", tmp_path/...)` 隔离数据库,同时把 `is_embedding_available` 打成 `False`。所以 service 层里不要缓存 `DB_PATH`,每次读 `db.DB_PATH`。
 - **计划生成是 generator + `yield`**:`services/{fitness,diet,rehab,posture}_service.py::generate_plan_stream()` 逐步 yield 进度事件,由 `ui/progress.py` 统一渲染成 `st.status + st.progress`。新增计划领域时保持这个约定,不要改成 callback。
 - **写档案要走提议流**:Agent 工具**不能**直接改用户档案。用 `agents/tools/write_proposal_tools.py::propose_profile_update_tool` 写入 `pending_proposals` 表,由用户在 UI 上确认后才落库。这条边界由白名单(`proposal_service`)强制。
 - **红色信号 = 硬拦截**:康复 / 体态 / 饮食计划遇到 red_flag / 高风险禁忌时,`service` 层直接返回警告而**不调用 LLM 生成动作**。改动这些 service 时不要绕过。
-- **数据删除要同步清理向量库(不依赖 embedding)**:**写**向量(embedding 计算)可以被 `is_embedding_available()` 守卫;但**删**向量(按 id/元数据删除、drop collection)走 chromadb 原生 client,完全不需要 embedding。删除路径**绝不允许**套 `is_embedding_available()` 守卫——否则"先配 key 建索引、后清 key 删数据"会让敏感病历永久残留。删除失败要上抛给 service 层记日志(不得静默 `pass`),因为用户已经看到"删除成功"。封装见 `agents/retrieval/vector_store.py`(原生 client 按 `(CHROMA_DIR)` 缓存,测试 monkeypatch CHROMA_DIR 即可隔离)。
+- **数据删除要同步清理向量库(不依赖 embedding)**:**写**向量(embedding 计算)可以被 `is_embedding_available()` 守卫;但**删**向量(按 id/元数据删除、drop collection)走 chromadb 原生 client,完全不需要 embedding。删除路径**绝不允许**套 `is_embedding_available()` 守卫——否则"先配 key 建索引、后清 key 删数据"会让敏感病历永久残留。删除失败要上抛给 service 层记日志(不得静默 `pass`),因为用户已经看到"删除成功"。封装见 `retrieval/vector_store.py`(原生 client 按 `(CHROMA_DIR)` 缓存,测试 monkeypatch CHROMA_DIR 即可隔离)。
+- **向量能力统一收口在顶层 `retrieval/`**(横向基础设施,与 services/ storage/ 并列,不属于 agents/):三条写入路径——用户医疗记录、内置知识 reindex、采集工具——都走 `retrieval/vector_store.py::_write_chunks`(先 embedding 身份校验/盖章,再写入),新增写入点只许调内核,不另写 add_texts。
+  - **身份盖章**:collection metadata 记录 `emb_provider/emb_model/emb_dim`(首写即定型,空 collection 无法事后探测维度;维度用 embed_query 探针实测,不写死模型映射);身份取自 `retrieval/embeddings.py::get_embedding_identity()`。
+  - 换模型/维度后再写会抛 `EmbeddingIdentityMismatchError`(错误信息含双方身份与处置提示),**不得静默混写**——同维度不同模型也算不一致。
+  - 内置 reindex 只删 `food-`/`md-` 命名空间(`delete_knowledge_by_id_prefixes`),**不再整库 drop**,`cur-*` 采集向量不受影响;采集条目 reject/reopen 后向量立即删除,`reap` CLI 子命令走纯原生 client 回收(embedding 不可用也能跑)。
 
 ## Agent 模式(AGENT_MODE)
 
@@ -73,8 +77,8 @@ LLM (agents/llm.py)                 Provider 工厂(单例, @lru_cache),.env 切
 ## RAG 与规则引擎
 
 - 向量库:`data/chroma/`。Collection 分两类:**每用户一个** `u{uid}_medical_records`(用户病历,物理隔离;老的全用户共享名 `medical_records_chunks` 仅迁移脚本使用)和**全局共享** `medical_knowledge_chunks`(权威知识:食物成分 CSV + nutrition/rehab/posture Markdown)。
-- 索引器:`agents/retrieval/medical_record_indexer.py`(用户记录,写入/删除时同步)、`agents/retrieval/knowledge_indexer.py`(权威知识,`reindex_all_knowledge()` 重建,目前无 UI/启动入口——全新部署知识库为空属预期,知识采集管线见 `docs/knowledge-ingestion-plan.md`)。
-- **Chunk 策略集中在 `agents/retrieval/chunking.py`(唯一事实来源)**,按 metadata 的 `chunk_type` 注册策略,**不要在 indexer 里手写切分**:
+- 索引器:`retrieval/medical_record_indexer.py`(用户记录,写入/删除时同步)、`retrieval/knowledge_indexer.py`(权威知识,`reindex_all_knowledge()` 重建,目前无 UI/启动入口——全新部署知识库为空属预期,知识采集管线见 `docs/knowledge-ingestion-plan.md`)。
+- **Chunk 策略集中在 `retrieval/chunking.py`(唯一事实来源)**,按 metadata 的 `chunk_type` 注册策略,**不要在 indexer 里手写切分**:
   - `medical_record`(病历自由文本):`RecursiveCharacterTextSplitter` 500 字符 / 100 重叠,中文标点分隔符;
   - `markdown_section`(知识 Markdown):先按 `## ` 保小节结构,超长再递归兜底,后续片段携带标题;
   - `structured_food_row`(食物 CSV 一行 = 一组被数字绑定的完整语义):**原子不切**;

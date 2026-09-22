@@ -19,8 +19,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from agents.retrieval import vector_store
-from agents.retrieval.chunking import split_markdown
+from retrieval import vector_store
+from retrieval.chunking import split_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ def _num(value: str | None) -> float:
 
 def _row_to_metadata(row: dict[str, Any], idx: int) -> dict[str, Any]:
     return {
+        "origin": "builtin",
         "domain": "nutrition",
         "source": "food_composition_table_sample",
         "source_authority": "reference_sample",
@@ -183,6 +184,7 @@ def _build_markdown_chunks() -> tuple[list[str], list[dict[str, Any]], list[str]
             )
             texts.append(text)
             metadatas.append({
+                "origin": "builtin",
                 "domain": domain,
                 "source": source,
                 "source_authority": meta.get("authority", "unknown"),
@@ -205,8 +207,12 @@ def _build_markdown_chunks() -> tuple[list[str], list[dict[str, Any]], list[str]
 # ============================================================
 
 def reindex_food_composition() -> dict[str, int]:
-    """仅重建食物成分表知识库索引。"""
-    vector_store.reset_knowledge_collection()
+    """仅重建食物成分表知识库索引。
+
+    只删内置 ``food-`` 命名空间(不再整库 drop),``cur-*`` 采集向量
+    与 ``md-*`` Markdown 知识都原样保留。
+    """
+    vector_store.delete_knowledge_by_id_prefixes(("food-",))
     texts, metadatas, ids = _build_food_chunks()
     vector_store.add_knowledge_chunks(texts=texts, metadatas=metadatas, ids=ids)
     logger.info("food knowledge indexed: %d rows", len(texts))
@@ -214,8 +220,12 @@ def reindex_food_composition() -> dict[str, int]:
 
 
 def reindex_all_knowledge() -> dict[str, int]:
-    """重建所有权威知识库索引(CSV + Markdown)。"""
-    vector_store.reset_knowledge_collection()
+    """重建所有权威知识库索引(CSV + Markdown)。
+
+    只删内置 ``food-`` / ``md-`` 命名空间,``cur-*`` 采集向量原样
+    保留——内置重建与采集入库从此互不破坏。
+    """
+    vector_store.delete_knowledge_by_id_prefixes(("food-", "md-"))
 
     food_texts, food_meta, food_ids = _build_food_chunks()
     md_texts, md_meta, md_ids = _build_markdown_chunks()

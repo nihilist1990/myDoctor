@@ -14,6 +14,8 @@ chunk_type                    策略        参数(目标)
 =====================================================
 ``medical_record``      自由文本递归切分    500 字符 / 100 重叠,中文标点优先
 ``markdown_section``    先按 ``##`` 结构切   500 字符递归兜底 + 标题携带
+``guideline_section``   指南 PDF 纯文本     500/100,走自由文本递归(PDF 没有
+                                          可靠的 ``##`` 结构,不做标题预切)
 ``structured_food_row`` 结构化行,**原子不切** ——
 =====================================================
 
@@ -82,6 +84,14 @@ MARKDOWN_SECTION_SPEC = ChunkSpec(
     chunk_overlap=100,
 )
 
+# 政府指南 PDF(如卫健委食养指南)经 pdfplumber 提取后是无可靠标题结构的
+# 纯文本,直接走自由文本递归切分;参数与 markdown_section 一致。
+GUIDELINE_SECTION_SPEC = ChunkSpec(
+    chunk_type="guideline_section",
+    chunk_size=500,
+    chunk_overlap=100,
+)
+
 # 一行食物 = 一个原子语义单元(见模块 docstring)
 FOOD_ROW_SPEC = ChunkSpec(
     chunk_type="structured_food_row",
@@ -93,7 +103,12 @@ FOOD_ROW_SPEC = ChunkSpec(
 # chunk_type -> 规格 的注册表。新增类型在这里注册。
 SPECS: dict[str, ChunkSpec] = {
     spec.chunk_type: spec
-    for spec in (MEDICAL_RECORD_SPEC, MARKDOWN_SECTION_SPEC, FOOD_ROW_SPEC)
+    for spec in (
+        MEDICAL_RECORD_SPEC,
+        MARKDOWN_SECTION_SPEC,
+        GUIDELINE_SECTION_SPEC,
+        FOOD_ROW_SPEC,
+    )
 }
 
 

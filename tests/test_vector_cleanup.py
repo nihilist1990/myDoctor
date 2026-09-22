@@ -15,13 +15,16 @@ import pytest
 @pytest.fixture
 def isolated_chroma(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """隔离 Chroma 目录 + 关闭 embedding,返回 vector_store 模块。"""
-    from agents.retrieval import vector_store
+    from retrieval import vector_store
     from config import settings
     from services import record_service
 
     chroma_dir = tmp_path / "chroma"
     chroma_dir.mkdir()
     monkeypatch.setattr(vector_store, "CHROMA_DIR", chroma_dir)
+    # 固定 local 模式:本机 .env 可能是 server(采集入库时切的),但隔离测试
+    # 不起 chroma 服务,模式必须在 fixture 里显式锁死,不能依赖 .env 默认。
+    monkeypatch.setattr(vector_store, "get_chroma_mode", lambda: "local")
     # 名字绑定:settings 与 record_service 两边都 patch
     monkeypatch.setattr(settings, "is_embedding_available", lambda: False)
     monkeypatch.setattr(record_service, "is_embedding_available", lambda: False)

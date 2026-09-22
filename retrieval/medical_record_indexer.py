@@ -29,8 +29,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from agents.retrieval import vector_store
-from agents.retrieval.chunking import MEDICAL_RECORD_SPEC, split_prose
+from retrieval import vector_store
+from retrieval.chunking import MEDICAL_RECORD_SPEC, split_prose
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def _build_full_text(record: dict[str, Any]) -> str:
 
 
 def _split(text: str) -> list[str]:
-    """切分策略集中在 agents/retrieval/chunking.py(按 chunk_type 分发)。"""
+    """切分策略集中在 retrieval/chunking.py(按 chunk_type 分发)。"""
     return split_prose(text, MEDICAL_RECORD_SPEC)
 
 

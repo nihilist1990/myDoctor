@@ -17,6 +17,7 @@ Java 开发者注意
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
@@ -30,6 +31,23 @@ from config.settings import (
     get_ollama_embedding_model,
     is_embedding_available,
 )
+
+
+@dataclass(frozen=True)
+class EmbeddingIdentity:
+    """一个 collection "该用谁来算向量" 的身份卡。
+
+    Java 开发者注意:``@dataclass(frozen=True)`` 基本就是 Java 14+ 的
+    ``record``——全字段不可变、自动生成 eq/hash,适合做值对象。
+
+    三个字段全等才视为同一个 embedding:provider(local/ollama/ark)+
+    模型名 + 输出维度。模型同维度不同语义也可能发生(两个不同的 1024 维
+    模型同库混写),所以光比维度不够。
+    """
+
+    provider: str
+    model: str
+    dimension: int
 
 
 @lru_cache(maxsize=1)
@@ -96,3 +114,35 @@ def get_embeddings() -> Any:
         )
 
     raise RuntimeError(f"Embedding 暂不支持 provider: {provider}")
+
+
+@lru_cache(maxsize=1)
+def get_embedding_identity() -> EmbeddingIdentity:
+    """返回当前 embedding 的身份卡(provider/模型/实测维度),单例缓存。
+
+    - provider/model 直接从 settings 读;
+    - **维度用一次 ``embed_query`` 探针实测**,不维护"模型 → 维度"写死映射:
+      ark 填的是 endpoint id,背后挂的模型随时可换,写死必然失真。
+      探针只有一次 API 调用,与 get_embeddings 同生命周期缓存。
+
+    未配置 embedding 时抛 RuntimeError——写路径本来就必须有 embedding,
+    调用方应先 ``is_embedding_available()`` 守卫。
+    """
+    if not is_embedding_available():
+        raise RuntimeError(
+            "Embedding 未配置。请在 .env 中设置 EMBEDDING_PROVIDER + 相应参数。"
+        )
+
+    provider = get_embedding_provider()
+    model = {
+        "ark": get_ark_embedding_model(),
+        "ollama": get_ollama_embedding_model(),
+        "local": get_local_embedding_model_name(),
+    }.get(provider)
+    if not model:
+        raise RuntimeError(f"Embedding 暂不支持 provider: {provider}")
+
+    # 注意调本模块的 get_embeddings()(模块全局):测试 monkeypatch
+    # embeddings.get_embeddings 注入 FakeEmbeddings 时,这里拿到的就是假实例。
+    dimension = len(get_embeddings().embed_query("embedding-dimension-probe"))
+    return EmbeddingIdentity(provider=provider, model=model, dimension=dimension)
