@@ -19,6 +19,11 @@ data/*.bak-*
 *.bak
 # 向量库运行时产物,可重建
 data/chroma/
+
+# 知识采集后台(tools/knowledge_curation):下载的原始件与审批队列仅本地,
+# 可能含 B 级政府 PDF / C 级版权摘录,不得提交;现有 CSV/MD 知识包不受影响
+data/knowledge_sources/raw/
+data/knowledge_sources/staging/
 *.sqlite
 *.sqlite3
 *.db-journal
