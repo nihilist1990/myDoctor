@@ -143,7 +143,7 @@ def clear_medical_records(user_id: int) -> None:
     # reset 走 chromadb 原生 client,不需要 embedding 配置,
     # 因此"清空过 API key 后删数据"也能把隐私向量清干净。
     try:
-        from agents.retrieval.vector_store import reset_collection
+        from retrieval.vector_store import reset_collection
 
         reset_collection(user_id)
     except Exception:  # noqa: BLE001

@@ -158,7 +158,7 @@ def _build_knowledge_context(profile: dict[str, Any], user_intent: str) -> tuple
         return "(未启用权威知识库检索)", []
 
     try:
-        from agents.retrieval.knowledge_indexer import search_knowledge
+        from retrieval.knowledge_indexer import search_knowledge
 
         query = _build_knowledge_query(profile, user_intent)
         if not query:

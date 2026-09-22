@@ -79,7 +79,7 @@ def chroma_server(tmp_path_factory: pytest.TempPathFactory):
         try:
             # 用与 vector_store 相同的 settings,避免 chromadb 按 host 缓存
             # System 时因 settings 不一致报 "already exists ... different settings"
-            from agents.retrieval.vector_store import _telemetry_settings
+            from retrieval.vector_store import _telemetry_settings
 
             client = chromadb.HttpClient(
                 host=host, port=port, settings=_telemetry_settings()
@@ -140,7 +140,7 @@ def server_mode(monkeypatch: pytest.MonkeyPatch, chroma_server):
     """把 vector_store 切到 server 模式 + embedding 打桩。"""
     from langchain_core.embeddings import FakeEmbeddings
 
-    from agents.retrieval import embeddings, vector_store
+    from retrieval import embeddings, vector_store
 
     host, port = chroma_server
     monkeypatch.setattr(vector_store, "get_chroma_mode", lambda: "server")

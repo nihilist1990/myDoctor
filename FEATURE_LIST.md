@@ -151,7 +151,7 @@ SQLite (持久化存储)
 - `search_knowledge_base_tool(query, k, domain)` → 语义检索（支持 domain=nutrition/rehab）
 - `query_food_nutrition_tool(food_name)` → 精确查询食物营养成分表
 
-**底层**: [agents/retrieval/knowledge_indexer.py](agents/retrieval/knowledge_indexer.py) → `search_knowledge()` → Chroma `medical_knowledge_chunks` collection
+**底层**: [retrieval/knowledge_indexer.py](retrieval/knowledge_indexer.py) → `search_knowledge()` → Chroma `medical_knowledge_chunks` collection
 
 ### 功能 12: 写入提议工具
 
@@ -368,7 +368,7 @@ SQLite (持久化存储)
 
 ### 功能 28: 医疗记录向量索引
 
-**文件**: [agents/retrieval/medical_record_indexer.py](agents/retrieval/medical_record_indexer.py) → [agents/retrieval/vector_store.py](agents/retrieval/vector_store.py)
+**文件**: [retrieval/medical_record_indexer.py](retrieval/medical_record_indexer.py) → [retrieval/vector_store.py](retrieval/vector_store.py)
 
 **动作流程**:
 1. 创建/更新医疗记录时自动调用 `index_record()`
@@ -379,7 +379,7 @@ SQLite (持久化存储)
 
 ### 功能 29: 权威知识库索引
 
-**文件**: [agents/retrieval/knowledge_indexer.py](agents/retrieval/knowledge_indexer.py) → [agents/retrieval/vector_store.py](agents/retrieval/vector_store.py)
+**文件**: [retrieval/knowledge_indexer.py](retrieval/knowledge_indexer.py) → [retrieval/vector_store.py](retrieval/vector_store.py)
 
 **数据源**:
 - `food_composition_sample.csv`（193 条食物成分数据）
@@ -394,7 +394,7 @@ SQLite (持久化存储)
 
 ### 功能 30: 语义检索
 
-**文件**: [agents/retrieval/vector_store.py](agents/retrieval/vector_store.py) → `similarity_search()` / `knowledge_similarity_search_with_score()`
+**文件**: [retrieval/vector_store.py](retrieval/vector_store.py) → `similarity_search()` / `knowledge_similarity_search_with_score()`
 
 **动作流程**:
 1. 用户查询 → embedding 模型（本地 bge 或方舟）→ 向量
@@ -440,7 +440,7 @@ SQLite (持久化存储)
 
 ### 功能 34: Embedding 工厂
 
-**文件**: [agents/retrieval/embeddings.py](agents/retrieval/embeddings.py) → `get_embeddings()`
+**文件**: [retrieval/embeddings.py](retrieval/embeddings.py) → `get_embeddings()`
 
 **支持 provider**: local（默认 bge-small-zh-v1.5）/ ark（方舟文本 embedding）
 

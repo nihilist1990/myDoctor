@@ -18,7 +18,7 @@ import json
 from langchain_core.tools import tool
 
 from config.settings import is_embedding_available
-from agents.retrieval.knowledge_indexer import find_food_by_name, search_knowledge
+from retrieval.knowledge_indexer import find_food_by_name, search_knowledge
 
 
 def _to_json(value) -> str:

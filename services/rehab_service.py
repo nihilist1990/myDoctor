@@ -246,7 +246,7 @@ def _build_rehab_knowledge_context(
         return "(未启用权威康复知识库检索)", []
 
     try:
-        from agents.retrieval.knowledge_indexer import search_knowledge
+        from retrieval.knowledge_indexer import search_knowledge
 
         query = _build_rehab_knowledge_query(profile, scenario_description, user_intent)
         items = search_knowledge(query, k=6, domain="rehab")

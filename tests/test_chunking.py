@@ -1,4 +1,4 @@
-"""切分策略集中化测试(agents/retrieval/chunking.py)。
+"""切分策略集中化测试(retrieval/chunking.py)。
 
 覆盖三类元数据特征的策略:
 - medical_record:自由文本递归切分(500/100,中文标点)
@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from agents.retrieval.chunking import (
+from retrieval.chunking import (
     MEDICAL_RECORD_SPEC,
     split_atomic,
     split_markdown,

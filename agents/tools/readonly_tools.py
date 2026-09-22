@@ -210,7 +210,7 @@ def semantic_search_medical_records_tool(
     k = max(1, min(int(k), 8))
 
     try:
-        from agents.retrieval.vector_store import similarity_search_with_score
+        from retrieval.vector_store import similarity_search_with_score
 
         results = similarity_search_with_score(uid, query=query, k=k)
     except Exception as exc:  # noqa: BLE001

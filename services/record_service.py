@@ -24,7 +24,7 @@ def _try_index_record(user_id: int, record_id: int) -> None:
     if not is_embedding_available():
         return
     try:
-        from agents.retrieval.medical_record_indexer import index_record
+        from retrieval.medical_record_indexer import index_record
 
         record = get_record(user_id, record_id)
         if record:
@@ -41,7 +41,7 @@ def _try_remove_index(user_id: int, record_id: int) -> None:
     会让隐私文本永久残留在向量库里。
     """
     try:
-        from agents.retrieval.medical_record_indexer import remove_record
+        from retrieval.medical_record_indexer import remove_record
 
         remove_record(user_id, record_id)
     except Exception as exc:  # noqa: BLE001

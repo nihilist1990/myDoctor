@@ -155,7 +155,7 @@ with records_tab:
             )
             if st.button("🔁 重建所有医疗记录的向量索引"):
                 with st.spinner("正在重建索引,这可能需要 10-60 秒..."):
-                    from agents.retrieval.medical_record_indexer import reindex_all
+                    from retrieval.medical_record_indexer import reindex_all
 
                     all_records = list_records(user_id)
                     stats = reindex_all(user_id, all_records)
